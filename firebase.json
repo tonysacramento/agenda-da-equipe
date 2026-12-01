@@ -1,5 +1,6 @@
 {
   "firestore": { "rules": "firestore.rules" },
   "storage": { "rules": "storage.rules" },
-  "hosting": { "public": ".", "ignore": ["firebase.json", "*.rules", "storage-cors.json", "README.md", "**/.*"] }
+  "functions": { "source": "functions", "runtime": "nodejs20" },
+  "hosting": { "public": ".", "ignore": ["firebase.json", "*.rules", "storage-cors.json", "README.md", "functions/**", "**/.*"] }
 }

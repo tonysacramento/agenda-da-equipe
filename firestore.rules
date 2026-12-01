@@ -16,6 +16,7 @@ service cloud.firestore {
       allow read: if signed() && (me() == u || isSuper());
       allow create, update: if (signed() && me() == u) || isSuper();
       match /caderno/{doc} { allow read, write: if signed() && me() == u; }   // caderno: só do casal
+      match /tokens/{t} { allow read, write: if signed() && me() == u; }       // aparelhos para notificações
     }
 
     match /solicitacoes/{u} {
@@ -47,5 +48,7 @@ service cloud.firestore {
     // Conteúdo central: todo usuário logado lê; só a central publica.
     match /temas/{ano} { allow read: if signed(); allow write: if isSuper(); }
     match /cartas/{id} { allow read: if signed(); allow write: if isSuper(); }
+    // avisos da central para todas as equipes (as Cloud Functions enviam as notificações)
+    match /avisosGerais/{id} { allow read, create: if isSuper(); allow update, delete: if false; }
   }
 }

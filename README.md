@@ -25,7 +25,8 @@ js/data-firebase.js            dados com Firebase (Auth, Firestore, Storage)
 js/data-demo.js                dados de demonstração (navegador)
 js/reader.js                   leitor de PDF + voz
 js/importar.js                 leitura da agenda .docx e planilhas
-js/config.js                   chaves do Firebase e nome do app
+js/config.js                   chaves do Firebase, chave VAPID e nome do app
+functions/index.js             Cloud Functions: notificações push
 firestore.rules, storage.rules regras de segurança
 sw.js, manifest.webmanifest    instalação (PWA) e funcionamento offline
 ```
@@ -45,10 +46,32 @@ Não há etapa de build: é só publicar os arquivos.
 5. **Virar controlador central** — entre no app uma vez, copie seu UID em *Authentication → Users* e crie no Firestore o documento `superadmins/{SEU_UID}` (qualquer campo, ex. `ok: true`). Recarregue: aparece a aba **Central**.
 6. A cada nova versão publicada, troque `V` em `sw.js` para os celulares baixarem a atualização.
 
+## Notificações push e WhatsApp
+
+**WhatsApp (já funciona, sem configurar):** ao aprovar um pedido, a central ganha o botão **Avisar pelo WhatsApp** com a mensagem pronta para o telefone informado no pedido (também na lista *Aprovados recentemente*). O administrador convida os casais com **Convidar pelo WhatsApp**. Preencha `APP.whatsappCentral` em `js/config.js` para aparecer o botão **Falar com a central** na aba Administrar.
+
+**Notificações no celular (Firebase Cloud Messaging):**
+
+| Quando | Quem recebe |
+|---|---|
+| Pedido de acesso aprovado | o casal que pediu |
+| Carta Mensal nova publicada | todas as equipes ativas que usam a carta central |
+| Véspera de reunião/evento (18h) | casais da equipe |
+| Aniversários do dia (8h) | casais da equipe |
+| Aviso do administrador (aba Administrar) | casais da equipe |
+| Aviso da central (aba Central) | casais de todas as equipes ativas |
+
+Para ligar:
+1. Mude o projeto para o plano **Blaze** (as Cloud Functions exigem; o volume de uma rede de equipes fica na cota gratuita).
+2. *Configurações do projeto → Cloud Messaging → Certificados push da Web* → **Gerar par de chaves** e cole a chave em `vapidKey` (`js/config.js`).
+3. Publique as funções: `cd functions && npm install && cd .. && firebase deploy --only functions,firestore:rules`. Na primeira vez o CLI pergunta o `APP_URL` (endereço público do app, ex. `https://tonysacramento.github.io/agenda-da-equipe/`).
+4. Cada casal toca em **Ativar notificações** na aba Início (por aparelho). No iPhone (iOS 16.4+), as notificações só funcionam com o app instalado na Tela de Início.
+
+Com o app aberto, o aviso aparece dentro dele; fechado, vem como notificação do sistema e, ao tocar, abre a aba certa.
+
 ## Próximos passos sugeridos
 
 - **Cobrança**: Mercado Pago ou Stripe (assinatura mensal/anual por equipe) com uma Cloud Function que, no pagamento confirmado, grava `status: 'ativa'` na equipe.
-- **Notificações**: Firebase Cloud Messaging para avisar reunião no dia anterior e carta nova.
 - **Lojas**: empacotar o PWA como app Android (Trusted Web Activity / Bubblewrap) e iOS (Capacitor) se quiser presença nas lojas.
 
 ## Atenção antes de vender

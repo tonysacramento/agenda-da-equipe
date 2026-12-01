@@ -127,6 +127,16 @@ export async function criar() {
 
     getCaderno: async (uid, ym) => ({ ...(st.docs[`users/${uid}/caderno/${ym}`] || {}) }),
     salvarCaderno: async (uid, ym, dados) => set(`users/${uid}/caderno/${ym}`, dados),
-    ms: v => +v || 0
+    ms: v => +v || 0,
+
+    // notificações na demonstração: aparecem só neste aparelho, para ver como ficam
+    pushSuportado: async () => 'Notification' in window,
+    ativarPush: async () => { const p = await Notification.requestPermission(); if (p !== 'granted') throw Object.assign(new Error('Permissão negada'), { code: 'push/denied' }); st.push = true; salvar(); mostrar('Notificações ativadas', 'É assim que os avisos da equipe vão chegar.'); return 'demo'; },
+    desativarPush: async () => { st.push = false; salvar(); },
+    pushAtivo: () => !!st.push && typeof Notification !== 'undefined' && Notification.permission === 'granted',
+    aoReceberPush: async () => {},
+    enviarAviso: async (eid, d) => { podeEditar(eid); if (st.push) mostrar(d.titulo, d.texto); },
+    enviarAvisoGeral: async d => { if (st.push) mostrar(d.titulo, d.texto); }
   };
+  function mostrar(t, b) { try { navigator.serviceWorker?.getRegistration?.().then(r => r ? r.showNotification(t, { body: b, icon: 'icons/icon-192.png' }) : new Notification(t, { body: b, icon: 'icons/icon-192.png' })).catch(() => new Notification(t, { body: b })); } catch { try { new Notification(t, { body: b }); } catch {} } }
 }

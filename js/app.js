@@ -1,4 +1,4 @@
-import { firebaseConfig, APP } from './config.js';
+import { firebaseConfig, APP, vapidKey } from './config.js';
 import { $, esc, pad, ymd, pd, MES, SEM, norm, hoje, okUrl, codigo, TIPOS, tipoDe, expandir, gcal, toast, sheet, fecharSheet, confirmar, erroMsg } from './util.js';
 import { lerArquivo, datar, planilhaModelo } from './importar.js';
 import { abrirLeitor, analisarPdf } from './reader.js';
@@ -25,6 +25,18 @@ const isAdmin = () => !!(S.equipe && S.user && (S.equipe.adminUids || []).includ
 const testeAte = () => D.ms(S.equipe?.testeAte);
 const ativa = () => !!S.equipe && (S.equipe.status === 'ativa' || (S.equipe.status === 'teste' && testeAte() > Date.now()));
 const podeEditar = () => (isAdmin() && ativa()) || S.isSuper;
+const urlApp = () => location.origin + location.pathname;
+function wa(tel, texto) { let n = String(tel || '').replace(/\D/g, ''); if (n.length === 10 || n.length === 11) n = '55' + n; return `https://wa.me/${n.length >= 12 ? n : ''}?text=${encodeURIComponent(texto)}`; }
+const btnWa = (href, rot) => `<a class="btn wa" href="${esc(href)}" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.6-.3z"/></svg>${esc(rot)}</a>`;
+const pushConfigurado = () => D.demo || !!vapidKey;
+const iosSemInstalar = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+function cardNotif() {
+  if (!pushConfigurado()) return S.isSuper ? '<div class="card"><h2>Notificações</h2><p>Ainda não configuradas: falta a chave VAPID em js/config.js e publicar as Cloud Functions (veja o README).</p></div>' : '';
+  const on = D.pushAtivo();
+  return `<div class="card" id="cNotif"><h2>Notificações</h2><p>${on ? 'Ativadas neste aparelho: lembrete na véspera das reuniões, aniversários do dia, Carta Mensal nova e avisos da equipe.' : 'Receba lembrete na véspera das reuniões, aniversários do dia, Carta Mensal nova e avisos da equipe.'}</p>
+  ${iosSemInstalar() ? '<p class="note">No iPhone, primeiro instale o app: Compartilhar → Adicionar à Tela de Início. Depois abra pelo ícone e ative aqui.</p>' : ''}
+  <div class="bar">${on ? '<button class="btn alt" data-a="pushOff">Desativar neste aparelho</button>' : '<button class="btn" data-a="pushOn">Ativar notificações</button>'}</div></div>`;
+}
 
 /* convite por link: ?e=<equipe>&c=<código> */
 { const q = new URLSearchParams(location.search); if (q.get('e') && q.get('c')) { try { sessionStorage.setItem('convite', JSON.stringify({ e: q.get('e'), c: q.get('c').toUpperCase() })); } catch {} history.replaceState(null, '', location.pathname + location.hash); } }
@@ -151,7 +163,7 @@ function ligarLogin() {
 }
 function telaBoasVindas() {
   const s = S.sol, c = convite();
-  if (s && s.status === 'pendente') return `<div class="card"><span class="pill pendente">Aguardando aprovação</span><h2 style="margin-top:10px">Recebemos o pedido da ${esc(s.nomeEquipe)}</h2><p>Assim que a central aprovar, a equipe é criada com ${APP.diasDeTeste} dias de teste e esta tela vira a agenda de vocês.</p><p class="note">Dúvidas: ${esc(APP.suporte)}</p></div>${cardConvite(c)}`;
+  if (s && s.status === 'pendente') return `<div class="card"><span class="pill pendente">Aguardando aprovação</span><h2 style="margin-top:10px">Recebemos o pedido da ${esc(s.nomeEquipe)}</h2><p>Assim que a central aprovar, a equipe é criada com ${APP.diasDeTeste} dias de teste e esta tela vira a agenda de vocês.</p><p class="note">Dúvidas: ${esc(APP.suporte)}</p></div>${cardNotif().replace('Receba lembrete', 'Ative para saber na hora em que a equipe for aprovada e receber lembrete')}${cardConvite(c)}`;
   return `<section class="grid2" style="padding:18px 0">
     <div class="card"><h2>Sou o casal responsável</h2><p>Peça o acesso para a sua equipe. Depois da aprovação, vocês têm ${APP.diasDeTeste} dias de teste grátis.</p>
     ${s?.status === 'recusada' ? '<p class="note">O pedido anterior não foi aprovado. Revise os dados e envie de novo.</p>' : ''}
@@ -232,6 +244,7 @@ function vInicio() {
       ${t ? `<div class="card"><small class="note">Tema de estudo ${esc(t.id)}</small><h2>${esc(cap ? cap.titulo : t.titulo)}</h2><p>${cap ? 'Capítulo da reunião deste mês.' : 'Sem capítulo marcado para este mês.'}</p>${t.pdf ? `<div class="bar"><button class="btn" data-a="lerTema" data-p="${cap ? cap.pagina : 0}">${cap ? 'Ler o capítulo' : 'Abrir o sumário'}</button>${cap ? `<button class="btn alt" data-a="lerTema" data-p="${cap.pagina}" data-ouvir="1">Ouvir</button>` : ''}</div>` : ''}</div>` : ''}
       ${k ? `<div class="card"><small class="note">Carta Mensal</small><h2>Nº ${esc(k.numero)} · ${esc(k.periodo || '')}</h2>${k.pdf ? `<div class="bar"><button class="btn" data-a="lerCarta" data-id="${esc(k.id)}">Ler a carta</button><button class="btn alt" data-a="lerCarta" data-id="${esc(k.id)}" data-ouvir="1">Ouvir</button></div>` : ''}</div>` : ''}
       <div class="card"><h2>Caderno do mês</h2><p>Orações, PCEs, regra de vida e frutos do casal.</p><a class="btn alt" href="#caderno" style="text-decoration:none;display:inline-flex;align-items:center">Abrir o caderno</a></div>
+      ${cardNotif()}
     </div></div>`;
 }
 
@@ -295,9 +308,10 @@ function vEquipe() {
   const e = S.equipe, link = `${location.origin}${location.pathname}?e=${encodeURIComponent(S.eid)}&c=${encodeURIComponent(e.codigoConvite || '')}`;
   const ate = testeAte();
   $('view').innerHTML = `
-  <div class="card"><h2>Assinatura</h2><p>${e.status === 'ativa' ? '<span class="pill ativa">Ativa</span>' : e.status === 'suspensa' ? '<span class="pill suspensa">Suspensa</span>' : `<span class="pill teste">Teste</span> até ${new Date(ate).toLocaleDateString('pt-BR')}`}</p><p class="note">Para assinar ou tirar dúvidas: ${esc(APP.suporte)}</p></div>
+  <div class="card"><h2>Assinatura</h2><p>${e.status === 'ativa' ? '<span class="pill ativa">Ativa</span>' : e.status === 'suspensa' ? '<span class="pill suspensa">Suspensa</span>' : `<span class="pill teste">Teste</span> até ${new Date(ate).toLocaleDateString('pt-BR')}`}</p><p class="note">Para assinar ou tirar dúvidas: ${esc(APP.suporte)}</p>${APP.whatsappCentral ? `<div class="bar">${btnWa(wa(APP.whatsappCentral, `Olá! Sou da ${e.nome} (${S.eid}) e quero falar sobre a assinatura do app Agenda da Equipe.`), 'Falar com a central')}</div>` : ''}</div>
+  <div class="card"><h2>Enviar aviso à equipe</h2><p>Chega como notificação no celular de todos os casais que ativaram os avisos.</p><form id="fAviso" class="stack"><div><label for="avT">Título</label><input type="text" id="avT" maxlength="60" placeholder="Reunião transferida"></div><div><label for="avX">Mensagem</label><textarea id="avX" rows="3" maxlength="240" placeholder="A reunião de quarta será na casa da Denise e do Sebastião."></textarea></div><button class="btn" type="submit">Enviar aviso</button></form></div>
   <div class="card"><h2>Convidar os casais</h2><p>Envie o link pelo WhatsApp do grupo. Cada casal entra com a própria conta.</p>
-    <div class="bar"><span class="code">${esc(e.codigoConvite || '—')}</span><button class="btn alt" data-a="copiar" data-t="${esc(link)}">Copiar link de convite</button><button class="lnk" data-a="novoCodigo">Gerar novo código</button></div>
+    <div class="bar"><span class="code">${esc(e.codigoConvite || '—')}</span>${btnWa(wa('', `Olá! Vocês foram convidados para a agenda digital da ${e.nome}. Toquem no link, entrem com Google ou e-mail e pronto: ${link}`), 'Convidar pelo WhatsApp')}<button class="btn alt" data-a="copiar" data-t="${esc(link)}">Copiar link</button><button class="lnk" data-a="novoCodigo">Gerar novo código</button></div>
     <p class="note">Identificador da equipe: ${esc(S.eid)}</p></div>
   <div class="card"><h2>Casais da equipe (${S.membros.length})</h2><ul class="lista">${S.membros.map(m => `<li><span><span class="n">${esc(m.nome || 'Casal')}</span> <span class="s">${m.papel === 'admin' ? 'administrador' : 'membro'}</span></span>${m.id !== S.user.uid && podeEditar() ? `<span class="bar" style="margin:0">${m.papel === 'admin' ? `<button class="lnk" data-a="papel" data-u="${esc(m.id)}" data-p="membro">Tirar de administrador</button>` : `<button class="lnk" data-a="papel" data-u="${esc(m.id)}" data-p="admin">Tornar administrador</button>`}<button class="lnk" data-a="remover" data-u="${esc(m.id)}">Remover</button></span>` : ''}</li>`).join('')}</ul></div>
   <div class="card"><h2>Importar a agenda do ano</h2><p>Envie a agenda em Word (.docx, uma tabela por mês + cardápio) ou uma planilha (.xlsx, .ods, .csv) com as colunas Data, Hora, Evento, Tipo, Local, Responsável.</p>
@@ -323,6 +337,8 @@ function vEquipe() {
   $('uCarta').onchange = () => D.atualizarEquipe(S.eid, { usarCartaCentral: $('uCarta').checked }).catch(x => toast(erroMsg(x)));
   $('fCapa').onchange = async () => { const f = $('fCapa').files[0]; if (!f) return; try { const d = await reduzir(f); await D.atualizarEquipe(S.eid, { capa: d }); toast('Capa atualizada.'); } catch (x) { toast(x.message === 'img' ? 'Não consegui abrir essa imagem.' : erroMsg(x)); } };
   $('fImp').onchange = importar;
+  $('fAviso').onsubmit = async ev => { ev.preventDefault(); const t = $('avT').value.trim(), x = $('avX').value.trim(); if (!x) return toast('Escreva a mensagem.');
+    try { await D.enviarAviso(S.eid, { titulo: t || e.nome, texto: x, autor: S.user.uid }); $('avT').value = ''; $('avX').value = ''; toast('Aviso enviado aos casais.'); } catch (y) { toast(erroMsg(y)); } };
 }
 const gSel = new Set([2, 3, 4, 5, 6, 7, 8, 10, 11]);
 function reduzir(file) { return new Promise((ok, no) => { const url = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 480 / im.width, 800 / im.height); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', .82)); }; im.onerror = () => no(new Error('img')); im.src = url; }); }
@@ -389,6 +405,9 @@ function vCentral() {
   $('view').innerHTML = `
   <div class="grid3" style="margin-top:8px"><div class="kpi"><b>${S.equipes.length}</b><span>equipes</span></div><div class="kpi"><b>${cont.teste || 0}</b><span>em teste</span></div><div class="kpi"><b>${cont.ativa || 0}</b><span>assinantes</span></div></div>
   <div class="card"><h2>Pedidos de acesso${pend.length ? ` (${pend.length})` : ''}</h2>${pend.length ? `<ul class="lista">${pend.map(s => `<li><span><span class="n">${esc(s.nomeEquipe)}</span><br><span class="s">${esc(s.casal || '')} · ${esc([s.setor, s.cidade].filter(Boolean).join(', '))} · ${esc(s.email || '')} ${esc(s.telefone || '')}</span></span><span class="bar" style="margin:0"><button class="btn" data-a="aprovar" data-u="${esc(s.id)}">Aprovar (${APP.diasDeTeste} dias)</button><button class="lnk" data-a="recusar" data-u="${esc(s.id)}">Recusar</button></span></li>`).join('')}</ul>` : '<p>Nenhum pedido pendente.</p>'}</div>
+  ${(() => { const ap = S.sols.filter(s => s.status === 'aprovada').slice(0, 8); return ap.length ? `<div class="card"><h2>Aprovados recentemente</h2><p>Avise o casal de que a equipe foi liberada.</p><ul class="lista">${ap.map(s => `<li><span><span class="n">${esc(s.nomeEquipe)}</span><br><span class="s">${esc(s.casal || '')} · ${esc(s.telefone || 'sem telefone')}</span></span>${btnWa(wa(s.telefone, msgAprovado(s)), 'Avisar')}</li>`).join('')}</ul></div>` : ''; })()}
+  <div class="card"><h2>Aviso para todas as equipes</h2><p>Notificação para os casais de todas as equipes ativas.</p><form id="fGeral" class="stack"><div><label for="agT">Título</label><input type="text" id="agT" maxlength="60"></div><div><label for="agX">Mensagem</label><textarea id="agX" rows="3" maxlength="240"></textarea></div><button class="btn" type="submit">Enviar a todas</button></form></div>
+  ${cardNotif()}
   <div class="card"><h2>Equipes</h2>${S.equipes.length ? `<ul class="lista">${S.equipes.map(e => { const ate = D.ms(e.testeAte); return `<li><span><span class="n">${esc(e.nome)}</span> <span class="pill ${esc(e.status)}">${esc(e.status)}</span><br><span class="s">${esc([e.setor, e.cidade].filter(Boolean).join(' · '))}${e.status === 'teste' ? ' · teste até ' + new Date(ate).toLocaleDateString('pt-BR') : ''} · ${esc(e.id)}</span></span><span class="bar" style="margin:0"><button class="lnk" data-a="mais30" data-e="${esc(e.id)}">+30 dias</button>${e.status !== 'ativa' ? `<button class="lnk" data-a="ativar" data-e="${esc(e.id)}">Ativar assinatura</button>` : ''}${e.status !== 'suspensa' ? `<button class="lnk" data-a="suspender" data-e="${esc(e.id)}">Suspender</button>` : ''}</span></li>`; }).join('')}</ul>` : '<p>Nenhuma equipe ainda.</p>'}</div>
   <div class="card"><h2>Tema de estudo do ano</h2><p>Publicado para todas as equipes. Envie o PDF e toque em “Ler sumário do PDF”.</p>
     <div class="grid2"><div><label for="ctAno">Ano</label><input type="number" id="ctAno" value="${tAno}"></div><div><label for="ctTit">Título</label><input type="text" id="ctTit" value="${esc(t.titulo || '')}"></div>
@@ -404,6 +423,13 @@ function vCentral() {
     <div class="bar"><button class="btn" data-a="publicarCarta">Publicar carta</button></div>
     ${S.cartas.length ? `<ul class="lista">${S.cartas.map(c => `<li><span><span class="n">Nº ${esc(c.numero)}</span> <span class="s">${esc(c.periodo || '')} · ${(c.sumario || []).length} matérias</span></span><span class="bar" style="margin:0">${c.pdf ? `<button class="lnk" data-a="lerCarta" data-id="${esc(c.id)}">Ler</button>` : ''}<button class="lnk" data-a="delCarta" data-id="${esc(c.id)}">Excluir</button></span></li>`).join('')}</ul>` : ''}</div>`;
   $('ctAno').onchange = () => render();
+  $('fGeral').onsubmit = ev => { ev.preventDefault(); const t = $('agT').value.trim(), x = $('agX').value.trim(); if (!x) return toast('Escreva a mensagem.');
+    confirmar('Enviar a todas as equipes?', `“${esc(t || 'Aviso')}: ${esc(x)}” vai para todos os casais com notificações ativas.`, async () => { await D.enviarAvisoGeral({ titulo: t || 'Aviso', texto: x, autor: S.user.uid }); $('agT').value = ''; $('agX').value = ''; toast('Aviso enviado.'); }, 'Enviar'); };
+}
+const msgAprovado = s => `Olá, ${s.casal || ''}! A ${s.nomeEquipe} foi aprovada no app Agenda da Equipe. Vocês têm ${APP.diasDeTeste} dias de teste grátis. Acessem ${urlApp()} e entrem com a mesma conta${s.email ? ' (' + s.email + ')' : ''}. No menu Administrar dá para importar a agenda e convidar os casais.`;
+function sheetAprovado(s) {
+  sheet(`<span class="pill aprovada">Aprovada</span><h2 style="margin-top:10px">${esc(s.nomeEquipe)} liberada</h2><p>${esc(s.casal || 'O casal')} já é administrador. ${s.telefone ? 'Avise pelo WhatsApp com a mensagem pronta:' : 'O pedido não tem telefone; você pode escolher o contato no WhatsApp.'}</p>
+  <div class="bar">${btnWa(wa(s.telefone, msgAprovado(s)), 'Avisar pelo WhatsApp')}<button class="btn alt" data-close>Fechar</button></div><p class="note">Se o casal ativou as notificações, ele também recebe um aviso no celular.</p>`);
 }
 function parseCaps(txt) { const M3 = MES.map(m => norm(m).slice(0, 3)); return txt.split('\n').map(l => l.split(/[;|]/).map(x => x.trim())).filter(p => p.length >= 2 && p[0]).map(p => { const a = norm(p[0]); let mes = parseInt(a, 10); if (/^[-–—]?$/.test(a)) mes = 0; else if (!(mes >= 1 && mes <= 12)) mes = M3.indexOf(a.slice(0, 3)) + 1; return { mes, titulo: p[1], pagina: parseInt(p[2], 10) || 0 }; }).filter(c => c.mes >= 0 && c.mes <= 12 && c.titulo && c.pagina > 0); }
 async function lerSumTema() {
@@ -471,11 +497,13 @@ document.addEventListener('click', async ev => {
     case 'modelo': try { const bl = await planilhaModelo(); const u = URL.createObjectURL(bl); const l = document.createElement('a'); l.href = u; l.download = 'modelo-agenda.xlsx'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); } catch { toast('Não foi possível gerar a planilha.'); } return;
     case 'gm': { const m = +ds.m; gSel.has(m) ? gSel.delete(m) : gSel.add(m); b.setAttribute('aria-pressed', gSel.has(m)); return; }
     case 'gerar': return gerar();
-    case 'aprovar': { const s = S.sols.find(x => x.id === ds.u); if (!s) return; return confirmar('Aprovar equipe?', `${esc(s.nomeEquipe)} ganha ${APP.diasDeTeste} dias de teste e ${esc(s.casal || 'o casal')} vira administrador.`, () => D.aprovar(s, APP.diasDeTeste, codigo(6)), 'Aprovar'); }
+    case 'aprovar': { const s = S.sols.find(x => x.id === ds.u); if (!s) return; return confirmar('Aprovar equipe?', `${esc(s.nomeEquipe)} ganha ${APP.diasDeTeste} dias de teste e ${esc(s.casal || 'o casal')} vira administrador.`, async () => { await D.aprovar(s, APP.diasDeTeste, codigo(6)); setTimeout(() => sheetAprovado(s), 60); }, 'Aprovar'); }
     case 'recusar': return confirmar('Recusar pedido?', 'O casal poderá enviar um novo pedido.', () => D.recusar(ds.u), 'Recusar');
     case 'mais30': { const e = S.equipes.find(x => x.id === ds.e); const base = Math.max(Date.now(), D.ms(e.testeAte)); return run(() => D.statusEquipe(ds.e, { status: 'teste', testeAte: base + 30 * 864e5 }), 'Teste prorrogado por 30 dias.'); }
     case 'ativar': return run(() => D.statusEquipe(ds.e, { status: 'ativa' }), 'Assinatura ativada.');
     case 'suspender': return confirmar('Suspender equipe?', 'A agenda fica só para leitura até reativar.', () => D.statusEquipe(ds.e, { status: 'suspensa' }), 'Suspender');
+    case 'pushOn': b.disabled = true; try { await D.ativarPush(S.user.uid, vapidKey); toast('Notificações ativadas neste aparelho.'); } catch (x) { toast(x?.code === 'push/denied' ? 'O navegador bloqueou as notificações. Libere nas configurações do site.' : (x?.message || erroMsg(x))); } render(); return;
+    case 'pushOff': try { await D.desativarPush(S.user.uid); toast('Notificações desativadas neste aparelho.'); } catch (x) { toast(erroMsg(x)); } render(); return;
     case 'lerSumTema': return lerSumTema();
     case 'salvarTema': return salvarTema();
     case 'publicarCarta': return publicarCarta();
@@ -486,6 +514,8 @@ document.querySelector('.seg').onclick = e => { const b = e.target.closest('[dat
 $('sheet').onclick = e => { if (e.target === $('sheet')) fecharSheet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('on')) fecharSheet(); });
 $('btnSair').onclick = () => D.sair();
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.tipo === 'push') toast(`${e.data.titulo}${e.data.texto ? ': ' + e.data.texto : ''}`); });
+D.aoReceberPush?.(m => toast(`${m.titulo}${m.texto ? ': ' + m.texto : ''}`));
 
 function demoBar() {
   const b = $('demoBar'); if (!D.demo) { b.hidden = true; return; }

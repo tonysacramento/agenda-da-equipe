@@ -87,6 +87,30 @@ export async function criar(config) {
 
     getCaderno: async (uid, ym) => { const s = await F.getDoc(F.doc(db, 'users', uid, 'caderno', ym)); return s.exists() ? s.data() : {}; },
     salvarCaderno: (uid, ym, dados) => F.setDoc(F.doc(db, 'users', uid, 'caderno', ym), dados),
-    ms: v => v?.toMillis ? v.toMillis() : (+v || 0)
+    ms: v => v?.toMillis ? v.toMillis() : (+v || 0),
+
+    // ----- notificações push -----
+    pushSuportado: async () => { try { const M = await import(B + 'firebase-messaging.js'); return await M.isSupported() && 'serviceWorker' in navigator && 'Notification' in window; } catch { return false; } },
+    ativarPush: async (uid, vapidKey) => {
+      const M = await import(B + 'firebase-messaging.js');
+      if (!(await M.isSupported())) throw Object.assign(new Error('Este navegador não aceita notificações.'), { code: 'push/unsupported' });
+      const perm = await Notification.requestPermission(); if (perm !== 'granted') throw Object.assign(new Error('Permissão de notificação negada.'), { code: 'push/denied' });
+      const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+      const msg = M.getMessaging(app);
+      const token = await M.getToken(msg, { vapidKey, serviceWorkerRegistration: reg });
+      await F.setDoc(F.doc(db, 'users', uid, 'tokens', token), { criado: F.serverTimestamp(), agente: navigator.userAgent.slice(0, 160) });
+      try { localStorage.setItem('push-token', token); } catch {}
+      return token;
+    },
+    desativarPush: async uid => {
+      const M = await import(B + 'firebase-messaging.js'); let t = null; try { t = localStorage.getItem('push-token'); } catch {}
+      try { await M.deleteToken(M.getMessaging(app)); } catch {}
+      if (t) await F.deleteDoc(F.doc(db, 'users', uid, 'tokens', t)).catch(() => {});
+      try { localStorage.removeItem('push-token'); } catch {}
+    },
+    pushAtivo: () => { try { return !!localStorage.getItem('push-token') && Notification.permission === 'granted'; } catch { return false; } },
+    aoReceberPush: async cb => { try { const M = await import(B + 'firebase-messaging.js'); if (await M.isSupported()) M.onMessage(M.getMessaging(app), p => cb({ titulo: p.notification?.title || p.data?.titulo || '', texto: p.notification?.body || p.data?.texto || '' })); } catch {} },
+    enviarAviso: (eid, dados) => F.addDoc(c('equipes', eid, 'avisos'), { ...dados, criado: F.serverTimestamp() }),
+    enviarAvisoGeral: dados => F.addDoc(c('avisosGerais'), { ...dados, criado: F.serverTimestamp() })
   };
 }

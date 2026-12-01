@@ -157,3 +157,4 @@ body.lendo{overflow:hidden}
 @media(max-width:700px){.land{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [hidden]{display:none!important}
 a.tab{text-decoration:none}
+.btn.wa{background:#1f8f4e;color:#fff;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
