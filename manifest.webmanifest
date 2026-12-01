@@ -1,0 +1,16 @@
+{
+  "name": "Agenda da Equipe",
+  "short_name": "Agenda",
+  "description": "Agenda digital da equipe de casais: reuniões, aniversários, tema de estudo e Carta Mensal.",
+  "start_url": "./#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f9fd",
+  "theme_color": "#1d3f86",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

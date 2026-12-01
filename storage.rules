@@ -1,0 +1,17 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /central/{all=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && firestore.exists(/databases/(default)/documents/superadmins/$(request.auth.uid))
+        && request.resource.size < 40 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+    match /equipes/{e}/{all=**} {
+      allow read: if request.auth != null && firestore.exists(/databases/(default)/documents/equipes/$(e)/membros/$(request.auth.uid));
+      allow write: if request.auth != null && request.auth.uid in firestore.get(/databases/(default)/documents/equipes/$(e)).data.adminUids
+        && request.resource.size < 20 * 1024 * 1024;
+    }
+  }
+}

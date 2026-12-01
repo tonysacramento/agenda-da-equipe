@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isSuper() { return signed() && exists(/databases/$(db)/documents/superadmins/$(me())); }
+    function eq(e) { return get(/databases/$(db)/documents/equipes/$(e)).data; }
+    function isMember(e) { return signed() && exists(/databases/$(db)/documents/equipes/$(e)/membros/$(me())); }
+    function isAdmin(e) { return signed() && me() in eq(e).adminUids; }
+    function ativa(e) { let d = eq(e); return d.status == 'ativa' || (d.status == 'teste' && d.testeAte > request.time); }
+
+    // Controladores centrais: cadastrados à mão no console (coleção superadmins, documento = UID).
+    match /superadmins/{u} { allow read: if signed() && (me() == u || isSuper()); allow write: if false; }
+
+    match /users/{u} {
+      allow read: if signed() && (me() == u || isSuper());
+      allow create, update: if (signed() && me() == u) || isSuper();
+      match /caderno/{doc} { allow read, write: if signed() && me() == u; }   // caderno: só do casal
+    }
+
+    match /solicitacoes/{u} {
+      allow create: if signed() && me() == u && request.resource.data.status == 'pendente';
+      allow update: if (signed() && me() == u && resource.data.status == 'recusada' && request.resource.data.status == 'pendente') || isSuper();
+      allow read: if signed() && (me() == u || isSuper());
+      allow delete: if isSuper();
+    }
+
+    match /equipes/{e} {
+      allow read: if isMember(e) || isSuper();
+      allow create, delete: if isSuper();
+      // administrador da equipe não mexe no status, prazo do teste nem plano
+      allow update: if isSuper() || (isAdmin(e) && ativa(e) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'testeAte', 'plano', 'criado']));
+
+      match /membros/{u} {
+        allow read: if isMember(e) || isSuper();
+        // entrar com o código de convite
+        allow create: if isSuper() || (signed() && me() == u && request.resource.data.papel == 'membro' && request.resource.data.codigo == eq(e).codigoConvite);
+        allow update: if isSuper() || (isAdmin(e) && ativa(e));
+        allow delete: if isSuper() || (isAdmin(e) && ativa(e)) || (signed() && me() == u);
+      }
+      match /{col}/{doc=**} {
+        allow read: if isMember(e) || isSuper();
+        allow write: if isSuper() || (isAdmin(e) && ativa(e));
+      }
+    }
+
+    // Conteúdo central: todo usuário logado lê; só a central publica.
+    match /temas/{ano} { allow read: if signed(); allow write: if isSuper(); }
+    match /cartas/{id} { allow read: if signed(); allow write: if isSuper(); }
+  }
+}
