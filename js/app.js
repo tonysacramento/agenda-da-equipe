@@ -275,7 +275,7 @@ function vInicio() {
   $('view').innerHTML = `<div class="grid2" style="margin-top:6px">
     <div class="card"><h2>Próximos compromissos</h2>${prox.length ? prox.map(evHTML).join('') : '<p>Nada marcado.</p>'}<p><a class="lnk" href="#agenda">Ver a agenda completa</a></p></div>
     <div class="stack">
-      ${t ? `<div class="card"><small class="note">Tema de estudo ${esc(t.id)}</small><h2>${esc(cap ? cap.titulo : t.titulo)}</h2><p>${cap ? 'Capítulo da reunião deste mês.' : 'Sem capítulo marcado para este mês.'}</p>${t.pdf ? `<div class="bar"><button class="btn" data-a="lerTema" data-p="${cap ? cap.pagina : 0}">${cap ? 'Ler o capítulo' : 'Abrir o sumário'}</button>${cap ? `<button class="btn alt" data-a="lerTema" data-p="${cap.pagina}" data-ouvir="1">Ouvir</button>` : ''}</div>` : ''}</div>` : ''}
+      ${t ? `<div class="card"><small class="note">Tema de estudo ${esc(t.id)}</small><h2>${esc(cap ? cap.titulo : t.titulo)}</h2><p>${cap ? 'Capítulo da reunião deste mês.' : 'Sem capítulo marcado para este mês.'}</p>${t.pdf ? `<div class="bar"><button class="btn" data-a="lerTema" data-p="${cap ? cap.pagina : -1}">${cap ? 'Ler o capítulo' : 'Abrir o tema'}</button>${cap ? `<button class="btn alt" data-a="lerTema" data-p="${cap.pagina}" data-ouvir="1">Ouvir</button>` : ''}</div>` : ''}</div>` : ''}
       ${k ? `<div class="card"><small class="note">Carta Mensal</small><h2>Nº ${esc(k.numero)} · ${esc(k.periodo || '')}</h2>${k.pdf ? `<div class="bar"><button class="btn" data-a="lerCarta" data-id="${esc(k.id)}">Ler a carta</button><button class="btn alt" data-a="lerCarta" data-id="${esc(k.id)}" data-ouvir="1">Ouvir</button></div>` : ''}</div>` : ''}
       <div class="card"><h2>Caderno do mês</h2><p>Orações, PCEs, regra de vida e frutos do casal.</p><a class="btn alt" href="#caderno" style="text-decoration:none;display:inline-flex;align-items:center">Abrir o caderno</a></div>
       ${cardNotif()}
@@ -291,21 +291,22 @@ function vEstudo() {
   const cartas = S.equipe?.usarCartaCentral === false ? [] : S.cartas;
   $('view').innerHTML = `<div class="calnav"><button class="btn alt" data-a="ano" data-d="-1" aria-label="Ano anterior">‹</button><h2>Tema ${S.tAno}</h2><button class="btn alt" data-a="ano" data-d="1" aria-label="Próximo ano">›</button></div>
   ${t ? `<div class="temaHead"><small>Tema de estudo ${esc(t.id)}</small><h2>${esc(t.titulo || 'Tema de estudo')}</h2><p>${caps.length} textos no sumário</p>
-    <div class="bar" style="margin-top:14px">${t.pdf ? `<button class="btn" data-a="lerTema" data-p="0">Abrir o sumário</button>` : '<span>O PDF ainda não foi publicado pela central.</span>'}${okUrl(t.audio) ? `<a class="btn alt" href="${esc(t.audio)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Áudio oficial</a>` : ''}${okUrl(t.oficial) ? `<a class="btn alt" href="${esc(t.oficial)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Site oficial</a>` : ''}</div></div>
-    ${caps.length ? `<div class="card"><h2>Capítulos</h2><ul class="caps">${caps.map(c => `<li class="${c.mes === m && S.tAno === new Date().getFullYear() ? 'on' : ''}"><span>${c.mes ? MES[c.mes - 1] : '—'}</span><span>${esc(c.titulo)}</span>${t.pdf ? `<button class="lnk" data-a="lerTema" data-p="${c.pagina}">Ler</button>` : '<span></span>'}</li>`).join('')}</ul></div>` : ''}`
+    <div class="bar" style="margin-top:14px">${t.pdf ? `<button class="btn" data-a="lerTema" data-p="-1">Abrir o tema</button>` : '<span>O PDF ainda não foi publicado pela central.</span>'}${okUrl(t.audio) ? `<a class="btn alt" href="${esc(t.audio)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Áudio oficial</a>` : ''}${okUrl(t.oficial) ? `<a class="btn alt" href="${esc(t.oficial)}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Site oficial</a>` : ''}</div></div>
+    ${caps.length ? `<div class="card"><h2>Capítulos</h2><ul class="caps">${caps.map(c => `<li class="${c.mes === m && S.tAno === new Date().getFullYear() ? 'on' : ''}${t.pdf ? ' toque' : ''}"${t.pdf ? ` data-a="lerTema" data-p="${c.pagina}" role="button" tabindex="0"` : ''}><span>${c.mes ? MES[c.mes - 1] : '—'}</span><span>${esc(c.titulo)}</span>${t.pdf ? '<span class="lnk">Ler</span>' : '<span></span>'}</li>`).join('')}</ul></div>` : ''}`
     : `<div class="temaHead"><small>Tema de estudo</small><h2>${S.equipe?.usarTemaCentral === false ? 'A equipe desativou o tema central' : 'Tema de ' + S.tAno + ' ainda não publicado'}</h2><p>${S.isSuper ? 'Publique em Central → Tema do ano.' : 'Assim que a central publicar, ele aparece aqui automaticamente.'}</p></div>`}
-  <div class="card"><h2>Carta Mensal</h2>${k ? `<p>Edição nº ${esc(k.numero)} · ${esc(k.periodo || '')}</p><div class="bar">${k.pdf ? `<button class="btn" data-a="lerCarta" data-id="${esc(k.id)}">Ler a carta</button><button class="btn alt" data-a="lerCarta" data-id="${esc(k.id)}" data-ouvir="1">Ouvir com a voz do celular</button>` : ''}${okUrl(k.url) ? `<a class="lnk" href="${esc(k.url)}" target="_blank" rel="noopener">Abrir no site oficial</a>` : ''}</div>` : '<p>Nenhuma carta publicada ainda.</p>'}
+  <div class="card"><h2>Carta Mensal</h2>${k ? `<p>Edição nº ${esc(k.numero)} · ${esc(k.periodo || '')}</p><div class="bar">${k.pdf ? `<button class="btn" data-a="lerCarta" data-id="${esc(k.id)}">Abrir a carta</button><button class="btn alt" data-a="lerCarta" data-id="${esc(k.id)}" data-ouvir="1">Ouvir com a voz do celular</button>` : ''}${okUrl(k.url) ? `<a class="lnk" href="${esc(k.url)}" target="_blank" rel="noopener">Abrir no site oficial</a>` : ''}</div>
+  ${k.pdf && (k.sumario || []).length ? `<h3 style="margin:16px 0 4px">Nesta edição</h3><ul class="caps">${k.sumario.map(x => `<li class="toque" data-a="lerCarta" data-id="${esc(k.id)}" data-p="${x.pagina}" role="button" tabindex="0"><span>p. ${esc(x.pagina)}</span><span>${esc(x.titulo)}</span><span class="lnk">Ler</span></li>`).join('')}</ul>` : ''}` : '<p>Nenhuma carta publicada ainda.</p>'}
   ${cartas.length > 1 ? `<details style="margin-top:10px"><summary>Edições anteriores</summary><ul class="lista">${cartas.slice(1, 12).map(c => `<li><span><span class="n">Nº ${esc(c.numero)}</span> <span class="s">${esc(c.periodo || '')}</span></span>${c.pdf ? `<button class="lnk" data-a="lerCarta" data-id="${esc(c.id)}">Ler</button>` : ''}</li>`).join('')}</ul></details>` : ''}
   <p class="note" style="margin-top:10px">Anote suas respostas e comentários no Caderno do mês.</p></div>`;
 }
 async function lerTema(p, ouvir) {
   const t = temaVisivel(S.tAno) || temaVisivel(); if (!t?.pdf) return;
-  abrirLeitor({ titulo: t.titulo || 'Tema de estudo', chave: t.pdf, url: () => pdfUrl(t.pdf), desloc: t.desloc || 0, capitulos: (t.capitulos || []).map(c => ({ ...c })), continuo: false, mesAtual: new Date().getMonth() + 1 }, { pagina: p, ouvir });
+  abrirLeitor({ titulo: t.titulo || 'Tema de estudo', chave: t.pdf, url: () => pdfUrl(t.pdf), desloc: t.desloc || 0, capitulos: (t.capitulos || []).map(c => ({ ...c })), continuo: p < 0, mesAtual: new Date().getMonth() + 1 }, { pagina: p, ouvir });
 }
-async function lerCarta(id, ouvir) {
+async function lerCarta(id, ouvir, pag) {
   const k = S.cartas.find(c => c.id === id); if (!k?.pdf) return;
   const caps = (k.sumario || []).map(x => ({ mes: 0, titulo: x.titulo, pagina: x.pagina }));
-  abrirLeitor({ titulo: 'Carta Mensal nº ' + k.numero, chave: k.pdf, url: () => pdfUrl(k.pdf), desloc: k.desloc || 0, capitulos: caps, continuo: true, mesAtual: 0 }, { pagina: ouvir && caps.length ? caps[0].pagina : -1, ouvir });
+  abrirLeitor({ titulo: 'Carta Mensal nº ' + k.numero, chave: k.pdf, url: () => pdfUrl(k.pdf), desloc: k.desloc || 0, capitulos: caps, continuo: true, mesAtual: 0 }, { pagina: pag > 0 ? pag : ouvir && caps.length ? caps[0].pagina : -1, ouvir });
 }
 
 /* ================= caderno ================= */
@@ -598,7 +599,7 @@ document.addEventListener('click', async ev => {
     case 'cmes': S.cCur = new Date(S.cCur.getFullYear(), S.cCur.getMonth() + +ds.d, 1); return render();
     case 'ano': S.tAno += +ds.d; return render();
     case 'lerTema': return lerTema(+ds.p, !!ds.ouvir);
-    case 'lerCarta': return lerCarta(ds.id, !!ds.ouvir);
+    case 'lerCarta': return lerCarta(ds.id, !!ds.ouvir, +ds.p || 0);
     case 'editOra': return formOra(+ds.i);
     case 'delOra': { const l = [...(S.oracoes || ORACOES_PADRAO)]; const i = +ds.i; return confirmar('Excluir oração?', `“${esc(l[i].titulo)}”.`, () => D.salvarDoc(S.eid, 'oracoes', { itens: l.filter((_, j) => j !== i) }), 'Excluir'); }
     case 'copiar': try { await navigator.clipboard.writeText(ds.t); toast('Link copiado. Cole no WhatsApp da equipe.'); } catch { sheet(`<h2>Link de convite</h2><p>Copie o link abaixo:</p><textarea rows="3" readonly>${esc(ds.t)}</textarea><div class="bar"><button class="btn alt" data-close>Fechar</button></div>`); } return;
