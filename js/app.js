@@ -1,6 +1,6 @@
 import { firebaseConfig, APP, vapidKey, driveApiKey } from './config.js';
 import { $, esc, pad, ymd, pd, MES, SEM, norm, hoje, okUrl, codigo, TIPOS, tipoDe, expandir, gcal, toast, sheet, fecharSheet, confirmar, erroMsg } from './util.js';
-import { lerArquivo, datar, planilhaModelo, lerCasais, modeloCasais } from './importar.js';
+import { lerArquivo, lerTexto, datar, planilhaModelo, lerCasais, modeloCasais } from './importar.js';
 import { abrirLeitor, analisarPdf } from './reader.js';
 
 const D = firebaseConfig.apiKey
@@ -349,7 +349,8 @@ function vEquipe() {
     <p class="note">Identificador da equipe: ${esc(S.eid)}</p></div>
   <div class="card"><h2>Casais da equipe (${S.membros.length})</h2><ul class="lista">${S.membros.map(m => `<li><span><span class="n">${esc(m.nome || 'Casal')}</span> <span class="s">${m.papel === 'admin' ? 'administrador' : 'membro'}</span></span>${m.id !== S.user.uid && podeEditar() ? `<span class="bar" style="margin:0">${m.papel === 'admin' ? `<button class="lnk" data-a="papel" data-u="${esc(m.id)}" data-p="membro">Tirar de administrador</button>` : `<button class="lnk" data-a="papel" data-u="${esc(m.id)}" data-p="admin">Tornar administrador</button>`}<button class="lnk" data-a="remover" data-u="${esc(m.id)}">Remover</button></span>` : ''}</li>`).join('')}</ul></div>
   <div class="card"><h2>Importar a agenda do ano</h2><p>Envie a agenda em Word (.docx, uma tabela por mês + cardápio) ou uma planilha (.xlsx, .ods, .csv) com as colunas Data, Hora, Evento, Tipo, Local, Responsável.</p>
-    <div class="bar"><input type="file" id="fImp" accept=".docx,.xlsx,.xls,.ods,.csv" aria-label="Arquivo da agenda"><button class="btn alt" data-a="modelo">Baixar planilha modelo</button></div><div id="prev"></div></div>
+    <div class="bar"><input type="file" id="fImp" accept=".docx,.xlsx,.xls,.ods,.csv" aria-label="Arquivo da agenda"><button class="btn alt" data-a="modelo">Baixar planilha modelo</button></div>
+    <details style="margin-top:8px"><summary>Ou cole as linhas da planilha</summary><p class="note">Copie as células da planilha (com a linha de títulos: Data, Hora, Evento, Tipo, Local, Responsável) e cole aqui.</p><textarea id="tImp" rows="6" aria-label="Linhas da agenda"></textarea><div class="bar"><button class="btn alt" data-a="impTexto">Ler linhas</button></div></details><div id="prev"></div></div>
   <div class="card"><h2>Reuniões mensais</h2><p>Gere as datas pela regra da equipe.</p>
     <div class="grid2"><div><label for="gAno">Ano</label><input type="number" id="gAno" value="${new Date().getMonth() >= 10 ? new Date().getFullYear() + 1 : new Date().getFullYear()}"></div><div><label for="gHora">Hora</label><input type="time" id="gHora" value="20:00"></div>
     <div><label for="gSem">Semana do mês</label><select id="gSem"><option value="1">1ª</option><option value="2">2ª</option><option value="3" selected>3ª</option><option value="4">4ª</option><option value="-1">Última</option></select></div>
@@ -608,6 +609,7 @@ document.addEventListener('click', async ev => {
     case 'modelo': try { const bl = await planilhaModelo(); const u = URL.createObjectURL(bl); const l = document.createElement('a'); l.href = u; l.download = 'modelo-agenda.xlsx'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); } catch { toast('Não foi possível gerar a planilha.'); } return;
     case 'gm': { const m = +ds.m; gSel.has(m) ? gSel.delete(m) : gSel.add(m); b.setAttribute('aria-pressed', gSel.has(m)); return; }
     case 'gerar': return gerar();
+    case 'impTexto': try { S.pending = lerTexto($('tImp').value); S.pending.destino = 'equipe'; previa(); } catch { $('prev').innerHTML = '<p class="note">Não reconheci as linhas. Inclua a linha de títulos com a coluna Data.</p>'; } return;
     case 'minhaEquipe': { const g = id => $(id).value.trim(); const dados = { nomeEquipe: g('meNome'), casal: g('meCasal'), setor: g('meSetor'), cidade: g('meCidade'), email: S.user.email || '', telefone: '' };
       if (!dados.nomeEquipe) return toast('Informe o nome da equipe.');
       return run(async () => { await D.solicitar(S.user.uid, dados); const eid = await D.aprovar({ ...dados, id: S.user.uid }, APP.diasDeTeste, codigo(6)); await D.statusEquipe(eid, { status: 'ativa', plano: 'central' }); }, 'Equipe criada. Vocês são os administradores.'); }

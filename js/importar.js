@@ -106,6 +106,13 @@ export async function lerArquivo(file) {
   return { eventos: ev, cardapio: null, ano: null };
 }
 
+// linhas copiadas de uma planilha (tabulação) ou separadas por ponto e vírgula
+export function lerTexto(txt) {
+  const rows = String(txt || '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split(l.includes('\t') ? '\t' : ';').map(c => c.trim()));
+  const ev = mapRows(rows, new Date().getFullYear() + 1); if (!ev.length) throw new Error('vazio');
+  return { eventos: ev, cardapio: null, ano: null };
+}
+
 export async function planilhaModelo() {
   await libXlsx();
   const M = [['Data', 'Hora', 'Evento', 'Tipo', 'Local', 'Responsável', 'Observações'], ['10/02/2027', '20:00', 'Reunião de equipe', 'Reunião de equipe', 'Casa do casal anfitrião', '', ''], ['06/03/2027', '', 'Aniversário do André', 'Aniversário', '', '', '']];
