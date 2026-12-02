@@ -76,6 +76,13 @@ export async function criar(config) {
     watchDoc: (eid, nome, cb) => um(F.doc(db, 'equipes', eid, 'conteudo', nome), cb),
     salvarDoc: (eid, nome, dados) => F.setDoc(F.doc(db, 'equipes', eid, 'conteudo', nome), dados),
 
+    watchCasais: (eid, cb) => lista(c('equipes', eid, 'casais'), cb),
+    salvarCasal: (eid, id, dados) => id ? F.setDoc(F.doc(db, 'equipes', eid, 'casais', id), dados) : F.addDoc(c('equipes', eid, 'casais'), dados),
+    excluirCasal: (eid, id) => F.deleteDoc(F.doc(db, 'equipes', eid, 'casais', id)),
+    loteCasais: async (eid, lista) => { for (let i = 0; i < lista.length; i += 400) { const b = F.writeBatch(db); lista.slice(i, i + 400).forEach(x => b.set(F.doc(c('equipes', eid, 'casais')), x)); await b.commit(); } },
+
+    watchConfig: cb => um(d('config', 'central'), cb),
+    salvarConfig: dados => F.setDoc(d('config', 'central'), dados, { merge: true }),
     watchTemas: cb => lista(c('temas'), cb),
     salvarTema: (ano, dados) => F.setDoc(d('temas', String(ano)), dados),
     watchCartas: cb => lista(F.query(c('cartas'), F.orderBy('mesInicio', 'desc')), cb),

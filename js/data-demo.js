@@ -28,6 +28,8 @@ function semente() {
     ['Aniv. de Casamento Elaine e Tony', 'Aniversário', D(2, 28), '', 'equipe'],
     ['Reunião Colegiado do Setor', 'Encontro ENS', D(Math.min(new Date().getMonth() + 2, 12), 12), '09:00', 'setor'],
   ];
+  docs['equipes/eq1/casais/c1'] = { casal: 'Elaine e Tony', ele: 'Tony', ela: 'Elaine', endereco: 'Rua Exemplo, 100', bairro: 'Centro', cidade: 'Santo André', cep: '09000-000', telEle: '(11) 90000-0001', telEla: '(11) 90000-0002', email: 'elaine.tony@exemplo.com', nascEle: '1980-06-21', nascEla: '1982-09-30', casamento: '2005-02-28', filhos: '', obs: '', uid: 'admin1' };
+  docs['equipes/eq1/casais/c2'] = { casal: 'Denise e Sebastião', ele: 'Sebastião', ela: 'Denise', endereco: 'Av. Exemplo, 200', bairro: 'Jardim', cidade: 'Santo André', cep: '', telEle: '', telEla: '(11) 90000-0003', email: '', nascEle: '1975-06-15', nascEla: '1977-11-21', casamento: '1999-06-01', filhos: '', obs: '', uid: 'membro1' };
   ev.forEach(([titulo, tipo, data, hora, origem], i) => docs['equipes/eq1/eventos/ev' + i] = { titulo, tipo, data, hora, origem, local: '', resp: '', obs: '' });
   return { docs, user: 'admin1' };
 }
@@ -111,6 +113,13 @@ export async function criar() {
     watchDoc: (eid, nome, cb) => watch(() => cb(get(`equipes/${eid}/conteudo/${nome}`))),
     salvarDoc: async (eid, nome, dados) => { podeEditar(eid); set(`equipes/${eid}/conteudo/${nome}`, dados); },
 
+    watchCasais: (eid, cb) => watch(() => cb(filhos(`equipes/${eid}/casais`))),
+    salvarCasal: async (eid, id, dados) => { const q = id && st.docs[`equipes/${eid}/casais/${id}`]; if (!(q && q.uid === st.user && dados.uid === st.user)) podeEditar(eid); set(`equipes/${eid}/casais/${id || codigo(10)}`, dados); },
+    excluirCasal: async (eid, id) => { podeEditar(eid); del(`equipes/${eid}/casais/${id}`); },
+    loteCasais: async (eid, lista) => { podeEditar(eid); lista.forEach(x => st.docs[`equipes/${eid}/casais/${codigo(10)}`] = x); salvar(); },
+
+    watchConfig: cb => watch(() => cb(get('config/central'))),
+    salvarConfig: async dados => { if (!st.docs['superadmins/' + st.user]) throw perm(); set('config/central', dados, true); },
     watchTemas: cb => watch(() => cb(filhos('temas'))),
     salvarTema: async (ano, dados) => { if (!st.docs['superadmins/' + st.user]) throw perm(); set('temas/' + ano, dados); },
     watchCartas: cb => watch(() => cb(filhos('cartas').sort((a, b) => (b.mesInicio || '').localeCompare(a.mesInicio || '')))),

@@ -1,6 +1,6 @@
-import { firebaseConfig, APP, vapidKey } from './config.js';
+import { firebaseConfig, APP, vapidKey, driveApiKey } from './config.js';
 import { $, esc, pad, ymd, pd, MES, SEM, norm, hoje, okUrl, codigo, TIPOS, tipoDe, expandir, gcal, toast, sheet, fecharSheet, confirmar, erroMsg } from './util.js';
-import { lerArquivo, datar, planilhaModelo } from './importar.js';
+import { lerArquivo, datar, planilhaModelo, lerCasais, modeloCasais } from './importar.js';
 import { abrirLeitor, analisarPdf } from './reader.js';
 
 const D = firebaseConfig.apiKey
@@ -10,8 +10,8 @@ const D = firebaseConfig.apiKey
 /* ================= estado ================= */
 const S = {
   user: null, perfil: undefined, isSuper: false, sol: undefined, eid: null, equipe: null, membros: [], raw: [], events: [],
-  cardapios: {}, oracoes: null, temas: {}, cartas: [], sols: [], equipes: [],
-  ori: 'tudo', tipoF: new Set(), showPast: false, selDay: null,
+  cardapios: {}, oracoes: null, casais: [], temas: {}, cartas: [], sols: [], equipes: [],
+  cfg: {}, pastaPdfs: null, ori: 'tudo', tipoF: new Set(), showPast: false, selDay: null,
   mCur: new Date(new Date().getFullYear(), new Date().getMonth(), 1), cCur: null, tAno: new Date().getFullYear(), pending: null
 };
 S.cCur = new Date(S.mCur);
@@ -26,6 +26,31 @@ const testeAte = () => D.ms(S.equipe?.testeAte);
 const ativa = () => !!S.equipe && (S.equipe.status === 'ativa' || (S.equipe.status === 'teste' && testeAte() > Date.now()));
 const podeEditar = () => (isAdmin() && ativa()) || S.isSuper;
 const urlApp = () => location.origin + location.pathname;
+/* PDFs: "drive:<id>" = arquivo público no Google Drive; outro valor = arquivo enviado (Storage ou demonstração) */
+function driveId(v) { const s = String(v || '').trim(); const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/) || s.match(/^([\w-]{25,})$/); return m ? m[1] : ''; }
+const chaveDrive = () => driveApiKey || firebaseConfig.apiKey;
+async function pdfUrl(pdf) { if (String(pdf).startsWith('drive:')) { if (!chaveDrive()) throw new Error('Configure a chave do Google Drive em js/config.js.'); return `https://www.googleapis.com/drive/v3/files/${pdf.slice(6)}?alt=media&supportsAllDrives=true&key=${chaveDrive()}`; } return D.urlArquivo(pdf); }
+const podeEnviarArquivo = () => D.demo || APP.usarStorage;
+const pastaId = v => { const m = String(v || '').match(/folders\/([\w-]{20,})/) || String(v || '').match(/[?&]id=([\w-]{20,})/) || String(v || '').match(/^([\w-]{20,})$/); return m ? m[1] : ''; };
+const numCarta = nome => { const m = String(nome).match(/CM[\s_-]*0*(\d{3,4})/i) || String(nome).match(/carta[^0-9]*0*(\d{3,4})/i); return m ? +m[1] : 0; };
+async function buscarPasta() {
+  if (!chaveDrive()) { S.pastaPdfs = { erro: 'Configure a chave do Google Drive (js/config.js) para o app ler a pasta.' }; return render(); }
+  S.pastaPdfs = { carregando: true }; render();
+  try {
+    const q = encodeURIComponent(`'${S.cfg.pastaDrive}' in parents and mimeType='application/pdf' and trashed=false`);
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)&orderBy=createdTime%20desc&pageSize=100&key=${chaveDrive()}`);
+    if (!r.ok) throw new Error(r.status);
+    const fs = (await r.json()).files || [];
+    const usados = new Set([...S.cartas.map(c => c.pdf), ...Object.values(S.temas).map(t => t.pdf)]);
+    S.pastaPdfs = { lista: fs.map(f => ({ ...f, numero: numCarta(f.name), usado: usados.has('drive:' + f.id) })) };
+  } catch (x) { S.pastaPdfs = { erro: 'Não consegui ler a pasta. Confira se ela está compartilhada como “Qualquer pessoa com o link” e se a Google Drive API está ativada.' }; }
+  render();
+}
+function pastaHTML() {
+  const P = S.pastaPdfs; if (!P) return ''; if (P.carregando) return '<p class="note">Procurando…</p>'; if (P.erro) return `<p class="note">${esc(P.erro)}</p>`;
+  if (!P.lista.length) return '<p class="note">A pasta não tem PDFs ainda.</p>';
+  return `<ul class="lista">${P.lista.map(f => `<li><span><span class="n">${esc(f.name)}</span><br><span class="s">${f.usado ? 'já publicado' : f.numero ? 'Carta Mensal nº ' + f.numero : 'PDF (tema ou outro)'}</span></span>${f.usado ? '' : f.numero ? `<button class="btn" data-a="pubPasta" data-id="${esc(f.id)}" data-n="${f.numero}">Publicar carta</button>` : `<button class="lnk" data-a="usarTema" data-id="${esc(f.id)}">Usar como tema</button>`}</li>`).join('')}</ul>`;
+}
 function wa(tel, texto) { let n = String(tel || '').replace(/\D/g, ''); if (n.length === 10 || n.length === 11) n = '55' + n; return `https://wa.me/${n.length >= 12 ? n : ''}?text=${encodeURIComponent(texto)}`; }
 const btnWa = (href, rot) => `<a class="btn wa" href="${esc(href)}" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.6-.3z"/></svg>${esc(rot)}</a>`;
 const pushConfigurado = () => D.demo || !!vapidKey;
@@ -52,9 +77,10 @@ D.onAuth(u => {
   subs.user.push(D.watchSolicitacao(u.uid, s => { S.sol = s; render(); }));
   subs.user.push(D.watchTemas(l => { S.temas = Object.fromEntries(l.map(t => [t.id, t])); render(); }));
   subs.user.push(D.watchCartas(l => { S.cartas = l; render(); }));
+  subs.user.push(D.watchConfig(c => { S.cfg = { pastaDrive: APP.pastaDrive || '', ...(c || {}) }; render(); }));
 });
 function abrirEquipe(eid) {
-  limpar('team'); S.eid = eid; S.equipe = null; S.membros = []; S.raw = []; S.events = []; S.cardapios = {}; S.oracoes = null;
+  limpar('team'); S.eid = eid; S.equipe = null; S.membros = []; S.casais = []; S.raw = []; S.events = []; S.cardapios = {}; S.oracoes = null;
   if (!eid) return;
   subs.team.push(D.watchEquipe(eid, e => { S.equipe = e; render(); }));
   subs.team.push(D.watchMembros(eid, l => { S.membros = l; render(); }));
@@ -62,12 +88,13 @@ function abrirEquipe(eid) {
   const y = new Date().getFullYear();
   for (const a of [y - 1, y, y + 1]) subs.team.push(D.watchDoc(eid, 'cardapio-' + a, c => { if (c) S.cardapios[a] = c; else delete S.cardapios[a]; render(); }));
   subs.team.push(D.watchDoc(eid, 'oracoes', o => { S.oracoes = o?.itens || null; render(); }));
+  subs.team.push(D.watchCasais(eid, l => { S.casais = l.sort((a, b) => norm(a.casal).localeCompare(norm(b.casal))); render(); }));
 }
 
 /* ================= render geral ================= */
 let rq = false;
 let adiado = false;
-function ocupado() { const v = $('view'), a = document.activeElement; if (!['equipe', 'central', 'caderno'].includes(v.dataset.v)) return false; if ([...v.querySelectorAll('input[type=file]')].some(f => f.files?.length)) return true; return !!(a && v.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
+function ocupado() { const v = $('view'), a = document.activeElement; if (!['equipe', 'central', 'caderno', 'casais'].includes(v.dataset.v)) return false; if ([...v.querySelectorAll('input[type=file]')].some(f => f.files?.length)) return true; return !!(a && v.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
 function render() { if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; if (ocupado() && $('view').dataset.v === rota()) { adiado = true; cabecalho(rota()); return; } adiado = false; try { desenhar(); } catch (x) { console.error(x); } }); }
 document.addEventListener('focusout', () => setTimeout(() => { if (adiado && !ocupado()) render(); }, 50));
 function rota() { return (location.hash || '#inicio').slice(1); }
@@ -75,7 +102,7 @@ window.addEventListener('hashchange', render);
 
 function abas() {
   const t = [];
-  if (S.eid) t.push(['inicio', 'Início'], ['agenda', 'Agenda'], ['mes', 'Mês'], ['estudo', 'Tema e Carta'], ['caderno', 'Caderno'], ['oracoes', 'Orações']);
+  if (S.eid) t.push(['inicio', 'Início'], ['agenda', 'Agenda'], ['mes', 'Mês'], ['casais', 'Casais'], ['estudo', 'Tema e Carta'], ['caderno', 'Caderno'], ['oracoes', 'Orações']);
   if (isAdmin()) t.push(['equipe', 'Administrar']);
   if (S.isSuper) t.push(['central', 'Central']);
   return t;
@@ -95,7 +122,7 @@ function desenhar() {
   $('tabs').innerHTML = t.map(([k, n]) => `<a class="tab" role="tab" href="#${k}" aria-selected="${k === r}">${esc(n)}</a>`).join('');
   $('segWrap').hidden = !(r === 'agenda' || r === 'mes');
   cabecalho(r); aviso();
-  const V = { inicio: vInicio, agenda: vAgenda, mes: vMes, estudo: vEstudo, caderno: vCaderno, oracoes: vOracoes, equipe: vEquipe, central: vCentral }[r];
+  const V = { casais: vCasais, inicio: vInicio, agenda: vAgenda, mes: vMes, estudo: vEstudo, caderno: vCaderno, oracoes: vOracoes, equipe: vEquipe, central: vCentral }[r];
   const foco = document.activeElement?.id; const val = foco && document.activeElement.value; const sel = foco && document.activeElement.selectionStart;
   $('view').dataset.v = r; V();
   if (foco && $(foco) && $(foco) !== document.activeElement && 'value' in $(foco)) { $(foco).focus(); try { if (typeof val === 'string' && $(foco).value !== val && $(foco).type !== 'file') $(foco).value = val; $(foco).setSelectionRange?.(sel, sel); } catch {} }
@@ -266,12 +293,12 @@ function vEstudo() {
 }
 async function lerTema(p, ouvir) {
   const t = temaVisivel(S.tAno) || temaVisivel(); if (!t?.pdf) return;
-  abrirLeitor({ titulo: t.titulo || 'Tema de estudo', chave: t.pdf, url: () => D.urlArquivo(t.pdf), desloc: t.desloc || 0, capitulos: (t.capitulos || []).map(c => ({ ...c })), continuo: false, mesAtual: new Date().getMonth() + 1 }, { pagina: p, ouvir });
+  abrirLeitor({ titulo: t.titulo || 'Tema de estudo', chave: t.pdf, url: () => pdfUrl(t.pdf), desloc: t.desloc || 0, capitulos: (t.capitulos || []).map(c => ({ ...c })), continuo: false, mesAtual: new Date().getMonth() + 1 }, { pagina: p, ouvir });
 }
 async function lerCarta(id, ouvir) {
   const k = S.cartas.find(c => c.id === id); if (!k?.pdf) return;
   const caps = (k.sumario || []).map(x => ({ mes: 0, titulo: x.titulo, pagina: x.pagina }));
-  abrirLeitor({ titulo: 'Carta Mensal nº ' + k.numero, chave: k.pdf, url: () => D.urlArquivo(k.pdf), desloc: k.desloc || 0, capitulos: caps, continuo: true, mesAtual: 0 }, { pagina: ouvir && caps.length ? caps[0].pagina : -1, ouvir });
+  abrirLeitor({ titulo: 'Carta Mensal nº ' + k.numero, chave: k.pdf, url: () => pdfUrl(k.pdf), desloc: k.desloc || 0, capitulos: caps, continuo: true, mesAtual: 0 }, { pagina: ouvir && caps.length ? caps[0].pagina : -1, ouvir });
 }
 
 /* ================= caderno ================= */
@@ -409,17 +436,22 @@ function vCentral() {
   <div class="card"><h2>Aviso para todas as equipes</h2><p>Notificação para os casais de todas as equipes ativas.</p><form id="fGeral" class="stack"><div><label for="agT">Título</label><input type="text" id="agT" maxlength="60"></div><div><label for="agX">Mensagem</label><textarea id="agX" rows="3" maxlength="240"></textarea></div><button class="btn" type="submit">Enviar a todas</button></form></div>
   ${cardNotif()}
   <div class="card"><h2>Equipes</h2>${S.equipes.length ? `<ul class="lista">${S.equipes.map(e => { const ate = D.ms(e.testeAte); return `<li><span><span class="n">${esc(e.nome)}</span> <span class="pill ${esc(e.status)}">${esc(e.status)}</span><br><span class="s">${esc([e.setor, e.cidade].filter(Boolean).join(' · '))}${e.status === 'teste' ? ' · teste até ' + new Date(ate).toLocaleDateString('pt-BR') : ''} · ${esc(e.id)}</span></span><span class="bar" style="margin:0"><button class="lnk" data-a="mais30" data-e="${esc(e.id)}">+30 dias</button>${e.status !== 'ativa' ? `<button class="lnk" data-a="ativar" data-e="${esc(e.id)}">Ativar assinatura</button>` : ''}${e.status !== 'suspensa' ? `<button class="lnk" data-a="suspender" data-e="${esc(e.id)}">Suspender</button>` : ''}</span></li>`; }).join('')}</ul>` : '<p>Nenhuma equipe ainda.</p>'}</div>
+  <div class="card"><h2>Pasta do Google Drive</h2><p>Solte os PDFs nesta pasta (compartilhada como “Qualquer pessoa com o link”). A Central encontra as cartas novas pelo nome do arquivo, como <b>ENS-CM-575.pdf</b>, e publica com um toque.</p>
+    <div class="bar"><input type="text" id="cfPasta" placeholder="https://drive.google.com/drive/folders/…" value="${esc(S.cfg.pastaDrive ? 'https://drive.google.com/drive/folders/' + S.cfg.pastaDrive : '')}" style="flex:1"><button class="btn alt" data-a="salvarPasta">Salvar</button>${S.cfg.pastaDrive ? '<button class="btn" data-a="buscarPasta">Procurar PDFs novos</button>' : ''}</div><div id="pastaRes">${pastaHTML()}</div></div>
   <div class="card"><h2>Tema de estudo do ano</h2><p>Publicado para todas as equipes. Envie o PDF e toque em “Ler sumário do PDF”.</p>
     <div class="grid2"><div><label for="ctAno">Ano</label><input type="number" id="ctAno" value="${tAno}"></div><div><label for="ctTit">Título</label><input type="text" id="ctTit" value="${esc(t.titulo || '')}"></div>
     <div><label for="ctAud">Link do áudio</label><input type="text" id="ctAud" value="${esc(t.audio || '')}"></div><div><label for="ctOfi">Link oficial</label><input type="text" id="ctOfi" value="${esc(t.oficial || '')}"></div></div>
-    <label style="margin-top:10px" for="ctPdf">PDF do tema ${t.pdf ? '(já enviado)' : ''}</label><div class="bar"><input type="file" id="ctPdf" accept="application/pdf,.pdf"><button class="btn alt" data-a="lerSumTema">Ler sumário do PDF</button></div>
+    <div style="margin-top:10px"><label for="ctDrive">Link do PDF no Google Drive</label><input type="text" id="ctDrive" placeholder="https://drive.google.com/file/d/…/view" value="${esc(String(t.pdf || '').startsWith('drive:') ? 'https://drive.google.com/file/d/' + t.pdf.slice(6) + '/view' : '')}"><p class="note">No Drive: Compartilhar → Acesso geral → “Qualquer pessoa com o link” (leitor) → Copiar link.</p></div>
+    ${podeEnviarArquivo() ? `<label for="ctPdf">${D.demo ? 'Ou envie o arquivo (demonstração)' : 'Ou envie o arquivo'} ${t.pdf && !String(t.pdf).startsWith('drive:') ? '(já enviado)' : ''}</label><div class="bar"><input type="file" id="ctPdf" accept="application/pdf,.pdf"></div>` : ''}
+    <div class="bar"><button class="btn alt" data-a="lerSumTema">Ler sumário do PDF</button></div>
     <div class="grid2"><div><label for="ctDes">Páginas antes da página 1</label><input type="number" id="ctDes" min="0" value="${t.desloc || 0}"></div></div>
     <label for="ctCaps" style="margin-top:10px">Capítulos — mês; título; página impressa (use - no mês para textos sem reunião)</label><textarea id="ctCaps" rows="9">${esc((t.capitulos || []).map(c => `${c.mes ? MES[c.mes - 1].slice(0, 3) : '-'}; ${c.titulo}; ${c.pagina}`).join('\n'))}</textarea>
     <div class="bar"><button class="btn" data-a="salvarTema">Publicar tema</button><span class="note" id="ctProg"></span></div></div>
   <div class="card"><h2>Carta Mensal</h2><p>Ao publicar, a carta aparece na hora para todas as equipes.</p>
     <div class="grid2"><div><label for="ckNum">Número</label><input type="number" id="ckNum" value="${(+S.cartas[0]?.numero || 0) + (S.cartas.length ? 1 : 0) || ''}"></div><div><label for="ckMes">Primeiro mês</label><input type="month" id="ckMes"></div>
     <div><label for="ckPer">Período</label><input type="text" id="ckPer" placeholder="janeiro/fevereiro de ${y + 1}"></div><div><label for="ckUrl">Link oficial (opcional)</label><input type="text" id="ckUrl"></div></div>
-    <label style="margin-top:10px" for="ckPdf">PDF da carta</label><div class="bar"><input type="file" id="ckPdf" accept="application/pdf,.pdf"><span class="note" id="ckProg"></span></div>
+    <div style="margin-top:10px"><label for="ckDrive">Link do PDF no Google Drive</label><input type="text" id="ckDrive" placeholder="https://drive.google.com/file/d/…/view"><p class="note">Baixe a carta no site da ENS, suba no seu Drive, compartilhe como “Qualquer pessoa com o link” e cole aqui.</p></div>
+    ${podeEnviarArquivo() ? `<label for="ckPdf">${D.demo ? 'Ou envie o arquivo (demonstração)' : 'Ou envie o arquivo'}</label><div class="bar"><input type="file" id="ckPdf" accept="application/pdf,.pdf"></div>` : ''}<span class="note" id="ckProg"></span>
     <div class="bar"><button class="btn" data-a="publicarCarta">Publicar carta</button></div>
     ${S.cartas.length ? `<ul class="lista">${S.cartas.map(c => `<li><span><span class="n">Nº ${esc(c.numero)}</span> <span class="s">${esc(c.periodo || '')} · ${(c.sumario || []).length} matérias</span></span><span class="bar" style="margin:0">${c.pdf ? `<button class="lnk" data-a="lerCarta" data-id="${esc(c.id)}">Ler</button>` : ''}<button class="lnk" data-a="delCarta" data-id="${esc(c.id)}">Excluir</button></span></li>`).join('')}</ul>` : ''}</div>`;
   $('ctAno').onchange = () => render();
@@ -433,36 +465,107 @@ function sheetAprovado(s) {
 }
 function parseCaps(txt) { const M3 = MES.map(m => norm(m).slice(0, 3)); return txt.split('\n').map(l => l.split(/[;|]/).map(x => x.trim())).filter(p => p.length >= 2 && p[0]).map(p => { const a = norm(p[0]); let mes = parseInt(a, 10); if (/^[-–—]?$/.test(a)) mes = 0; else if (!(mes >= 1 && mes <= 12)) mes = M3.indexOf(a.slice(0, 3)) + 1; return { mes, titulo: p[1], pagina: parseInt(p[2], 10) || 0 }; }).filter(c => c.mes >= 0 && c.mes <= 12 && c.titulo && c.pagina > 0); }
 async function lerSumTema() {
-  const f = $('ctPdf').files[0], t = S.temas[$('ctAno').value]; $('ctProg').textContent = 'Lendo o PDF…';
+  const f = $('ctPdf')?.files[0], t = S.temas[$('ctAno').value], dv = driveId($('ctDrive').value); $('ctProg').textContent = 'Lendo o PDF…';
   try {
-    const url = f ? URL.createObjectURL(f) : t?.pdf ? await D.urlArquivo(t.pdf) : null; if (!url) { $('ctProg').textContent = 'Escolha o PDF primeiro.'; return; }
+    const url = f ? URL.createObjectURL(f) : dv ? await pdfUrl('drive:' + dv) : t?.pdf ? await pdfUrl(t.pdf) : null; if (!url) { $('ctProg').textContent = 'Cole o link do Drive (ou escolha o arquivo) primeiro.'; return; }
     const r = await analisarPdf(url); if (!r.sumario.length) { $('ctProg').textContent = 'Não encontrei o sumário. Preencha à mão.'; return; }
     const ms = [2, 3, 4, 5, 6, 7, 8, 10, 11, 12]; let i = 0;
     $('ctCaps').value = r.sumario.map(c => `${/cap[ií]tulo/i.test(c.titulo) && i < ms.length ? MES[ms[i++] - 1].slice(0, 3) : '-'}; ${c.titulo}; ${c.pagina}`).join('\n'); $('ctDes').value = r.desloc;
     $('ctProg').textContent = `${r.sumario.length} itens, diferença de ${r.desloc} página(s). Confira os meses e publique.`;
-  } catch (x) { console.warn(x); $('ctProg').textContent = 'Não consegui ler o PDF.'; }
+  } catch (x) { console.warn(x); $('ctProg').textContent = 'Não consegui ler o PDF. Se é do Drive, confira se o compartilhamento está como “Qualquer pessoa com o link”.'; }
 }
 async function salvarTema() {
-  const ano = +$('ctAno').value; if (!(ano > 1999)) return; const old = S.temas[ano] || S.temas[String(ano)] || {}; const f = $('ctPdf').files[0];
+  const ano = +$('ctAno').value; if (!(ano > 1999)) return; const old = S.temas[ano] || S.temas[String(ano)] || {}; const f = $('ctPdf')?.files[0], dv = driveId($('ctDrive').value);
+  if ($('ctDrive').value.trim() && !dv && !f) return toast('Não reconheci o link do Drive.');
   $('ctProg').textContent = f ? 'Enviando o PDF…' : 'Publicando…';
   try {
-    const pdf = f ? await D.enviarArquivo(`central/temas/${ano}-${Date.now()}.pdf`, f, 'application/pdf') : old.pdf || '';
+    const pdf = f ? await D.enviarArquivo(`central/temas/${ano}-${Date.now()}.pdf`, f, 'application/pdf') : dv ? 'drive:' + dv : old.pdf || '';
     await D.salvarTema(ano, { titulo: $('ctTit').value.trim(), audio: $('ctAud').value.trim(), oficial: $('ctOfi').value.trim(), desloc: Math.max(0, +$('ctDes').value || 0), capitulos: parseCaps($('ctCaps').value), pdf, atualizado: Date.now() });
     $('ctProg').textContent = ''; toast(`Tema ${ano} publicado para todas as equipes.`);
   } catch (x) { $('ctProg').textContent = erroMsg(x); }
 }
 async function publicarCarta() {
-  const num = +$('ckNum').value, mes = $('ckMes').value, f = $('ckPdf').files[0];
+  const num = +$('ckNum').value, mes = $('ckMes').value, f = $('ckPdf')?.files[0], dv = driveId($('ckDrive').value);
   if (!num || !/^\d{4}-\d{2}$/.test(mes)) return toast('Informe o número e o primeiro mês.');
-  if (!f) return toast('Escolha o PDF da carta.');
+  if (!f && !dv) return toast($('ckDrive').value.trim() ? 'Não reconheci o link do Drive.' : 'Cole o link do PDF no Drive.');
   $('ckProg').textContent = 'Lendo o índice da carta…';
   try {
-    let r = { sumario: [], desloc: 0 }; try { r = await analisarPdf(URL.createObjectURL(f)); } catch {}
-    $('ckProg').textContent = 'Enviando…';
-    const pdf = await D.enviarArquivo(`central/cartas/${num}-${Date.now()}.pdf`, f, 'application/pdf');
+    let r = { sumario: [], desloc: 0 };
+    try { r = await analisarPdf(f ? URL.createObjectURL(f) : await pdfUrl('drive:' + dv)); } catch (x) { if (!f) { $('ckProg').textContent = 'Não consegui abrir o PDF do Drive. Confira se o compartilhamento está como “Qualquer pessoa com o link”.'; return; } }
+    $('ckProg').textContent = 'Publicando…';
+    const pdf = f ? await D.enviarArquivo(`central/cartas/${num}-${Date.now()}.pdf`, f, 'application/pdf') : 'drive:' + dv;
     await D.salvarCarta(String(num), { numero: num, mesInicio: mes, periodo: $('ckPer').value.trim(), url: $('ckUrl').value.trim(), pdf, desloc: r.desloc, sumario: r.sumario, publicado: Date.now() });
     $('ckProg').textContent = ''; toast(`Carta nº ${num} publicada (${r.sumario.length} matérias no sumário).`);
   } catch (x) { $('ckProg').textContent = erroMsg(x); }
+}
+
+/* ================= casais (cadastro) ================= */
+const dm = d => d ? pd(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+const meuCasal = () => S.casais.find(c => c.uid && c.uid === S.user?.uid);
+const podeEditarCasal = c => podeEditar() || (c && c.uid === S.user?.uid && ativa());
+function linhaTel(rot, t) { if (!t) return ''; const n = String(t).replace(/\D/g, ''); return `<div class="o">${esc(rot)}: <a class="lnk" href="tel:${esc(n)}">${esc(t)}</a> · <a class="lnk" href="${esc(wa(t, ''))}" target="_blank" rel="noopener">WhatsApp</a></div>`; }
+function vCasais() {
+  $('view').innerHTML = `<div class="bar"><input type="search" id="qc" placeholder="Buscar casal, bairro, filhos…" aria-label="Buscar casal" value="${esc($('qc')?.value || '')}"></div>
+  ${podeEditar() ? `<div class="bar"><button class="chip" data-a="novoCasal">+ Adicionar casal</button><button class="chip" data-a="impCasais">Importar planilha</button><button class="chip" data-a="modeloCasais">Planilha modelo</button><button class="chip" data-a="anivCasais">Levar aniversários para a agenda</button></div><input type="file" id="fCasais" accept=".xlsx,.xls,.ods,.csv" hidden>` : ''}
+  ${!S.casais.length ? `<div class="empty">${podeEditar() ? 'Nenhum casal cadastrado. Adicione um a um ou importe a planilha.' : 'O administrador ainda não cadastrou os casais.'}</div>` : ''}
+  <div class="grid2" id="lc"></div>
+  <p class="note" style="margin-top:14px">Os dados dos casais só aparecem para quem é da equipe.${meuCasal() ? '' : S.casais.length && !podeEditar() ? ' Para editar a ficha de vocês, peça ao administrador para vinculá-la à sua conta.' : ''}</p>`;
+  listaCasais(); $('qc').oninput = listaCasais;
+  const fi = $('fCasais'); if (fi) fi.onchange = importarCasais;
+}
+function listaCasais() {
+  const q = norm($('qc')?.value || '');
+  const l = S.casais.filter(c => !q || norm([c.casal, c.ele, c.ela, c.bairro, c.cidade, c.filhos].join(' ')).includes(q));
+  $('lc').innerHTML = l.map(c => { const end = [c.endereco, c.bairro, c.cidade, c.cep].filter(Boolean).join(', ');
+    return `<div class="card" style="margin:0"><h2>${esc(c.casal)}</h2>${c.ele || c.ela ? `<p style="margin:0 0 8px">${esc([c.ele, c.ela].filter(Boolean).join(' e '))}</p>` : ''}
+    ${end ? `<div class="o"><a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">${esc(end)}</a></div>` : ''}
+    ${linhaTel(c.ele || 'Ele', c.telEle)}${linhaTel(c.ela || 'Ela', c.telEla)}
+    ${c.email ? `<div class="o"><a class="lnk" href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>` : ''}
+    <div class="m" style="margin-top:6px">${[c.nascEle && `${esc(c.ele || 'Ele')} ${dm(c.nascEle)}`, c.nascEla && `${esc(c.ela || 'Ela')} ${dm(c.nascEla)}`, c.casamento && `Casamento ${dm(c.casamento)}`].filter(Boolean).join(' · ')}</div>
+    ${c.filhos ? `<div class="o">Filhos: ${esc(c.filhos)}</div>` : ''}${c.obs ? `<div class="o">${esc(c.obs)}</div>` : ''}
+    ${podeEditarCasal(c) ? `<div class="acts"><button class="lnk" data-a="editCasal" data-id="${esc(c.id)}">Editar</button>${podeEditar() ? `<button class="lnk" data-a="delCasal" data-id="${esc(c.id)}">Excluir</button>` : ''}</div>` : ''}</div>`; }).join('') || (S.casais.length ? '<div class="empty">Nenhum casal encontrado.</div>' : '');
+}
+function formCasal(c = {}) {
+  const adm = podeEditar(); const f = (id, rot, v, tipo = 'text', extra = '') => `<div><label for="${id}">${rot}</label><input type="${tipo}" id="${id}" value="${esc(v || '')}" ${extra}></div>`;
+  sheet(`<h2>${c.id ? 'Editar casal' : 'Novo casal'}</h2><form id="fCasal" class="stack" style="margin-top:12px">
+  ${f('kc', 'Como o casal é chamado', c.casal, 'text', 'required placeholder="Elaine e Tony"')}
+  <div class="grid2">${f('kEle', 'Ele', c.ele)}${f('kEla', 'Ela', c.ela)}${f('kTe', 'Telefone dele', c.telEle, 'text', 'inputmode="tel"')}${f('kTa', 'Telefone dela', c.telEla, 'text', 'inputmode="tel"')}${f('kNe', 'Nascimento dele', c.nascEle, 'date')}${f('kNa', 'Nascimento dela', c.nascEla, 'date')}</div>
+  ${f('kCas', 'Data de casamento', c.casamento, 'date')}${f('kMail', 'E-mail', c.email, 'text', 'inputmode="email"')}${f('kEnd', 'Endereço (rua e número)', c.endereco)}
+  <div class="grid2">${f('kBai', 'Bairro', c.bairro)}${f('kCid', 'Cidade', c.cidade)}${f('kCep', 'CEP', c.cep, 'text', 'inputmode="numeric"')}</div>
+  ${f('kFil', 'Filhos', c.filhos, 'text', 'placeholder="Ana (12), Pedro (9)"')}<div><label for="kObs">Observações</label><textarea id="kObs" rows="2">${esc(c.obs || '')}</textarea></div>
+  ${adm ? `<div><label for="kUid">Conta do casal no app (para eles editarem a própria ficha)</label><select id="kUid"><option value="">— nenhuma —</option>${S.membros.map(m => `<option value="${esc(m.id)}"${m.id === c.uid ? ' selected' : ''}>${esc(m.nome || m.id)}</option>`).join('')}</select></div>` : ''}
+  <div class="bar"><button class="btn" type="submit">Salvar</button><button class="btn alt" type="button" data-close>Cancelar</button></div></form>`);
+  $('fCasal').onsubmit = async ev => {
+    ev.preventDefault(); const g = id => $(id).value.trim();
+    const o = { casal: g('kc'), ele: g('kEle'), ela: g('kEla'), telEle: g('kTe'), telEla: g('kTa'), nascEle: g('kNe'), nascEla: g('kNa'), casamento: g('kCas'), email: g('kMail'), endereco: g('kEnd'), bairro: g('kBai'), cidade: g('kCid'), cep: g('kCep'), filhos: g('kFil'), obs: g('kObs'), uid: adm ? $('kUid').value : (c.uid || ''), atualizado: Date.now() };
+    if (!o.casal) return; try { await D.salvarCasal(S.eid, c.id || null, o); fecharSheet(); toast('Ficha salva.'); } catch (x) { toast(erroMsg(x)); }
+  };
+}
+async function importarCasais() {
+  const f = $('fCasais').files[0]; if (!f) return;
+  try {
+    const l = await lerCasais(f); $('fCasais').value = '';
+    if (!l.length) return toast('Não encontrei casais na planilha.');
+    const ja = new Set(S.casais.map(c => norm(c.casal)));
+    const novos = l.filter(c => !ja.has(norm(c.casal))), rep = l.length - novos.length;
+    sheet(`<h2>Importar ${novos.length} casal(is)</h2>${rep ? `<p>${rep} já estavam cadastrados e serão ignorados.</p>` : ''}<div class="scroll"><table><thead><tr><th>Casal</th><th>Cidade</th><th>Aniversários</th></tr></thead><tbody>${novos.slice(0, 50).map(c => `<tr><td>${esc(c.casal)}</td><td>${esc(c.cidade || c.bairro)}</td><td style="white-space:nowrap">${[dm(c.nascEle), dm(c.nascEla), c.casamento && 'casamento ' + dm(c.casamento)].filter(Boolean).join(' · ')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="bar"><button class="btn" id="icOk"${novos.length ? '' : ' disabled'}>Importar</button><button class="btn alt" data-close>Cancelar</button></div>`);
+    $('icOk').onclick = async () => { $('icOk').disabled = true; try { await D.loteCasais(S.eid, novos.map(c => ({ ...c, atualizado: Date.now() }))); fecharSheet(); toast(`${novos.length} casal(is) importados.`); } catch (x) { toast(erroMsg(x)); $('icOk').disabled = false; } };
+  } catch (x) { console.warn(x); toast(x.message === 'cabecalho' ? 'Não reconheci as colunas. Use a planilha modelo.' : 'Não consegui ler a planilha.'); }
+}
+function anivCasais() {
+  const deFichas = S.raw.filter(e => e.casalId).map(e => e.id);
+  const manuais = new Set(S.raw.filter(e => !e.casalId && e.tipo === 'Aniversário').map(e => e.data.slice(5) + norm(e.titulo)));
+  const novos = [];
+  for (const c of S.casais) {
+    const add = (d, titulo) => { if (d && !manuais.has(d.slice(5) + norm(titulo))) novos.push({ origem: 'equipe', data: d, hora: '', titulo, tipo: 'Aniversário', local: '', resp: '', obs: '', casalId: c.id, atualizado: Date.now() }); };
+    add(c.nascEle, c.ele ? `Aniversário do ${c.ele}` : `Aniversário dele (${c.casal})`);
+    add(c.nascEla, c.ela ? `Aniversário da ${c.ela}` : `Aniversário dela (${c.casal})`);
+    add(c.casamento, `Aniv. de casamento ${c.casal}`);
+  }
+  if (!novos.length && !deFichas.length) return toast('Nenhuma data nova nas fichas dos casais.');
+  confirmar('Levar aniversários para a agenda?', `${novos.length} data(s) das fichas entram na agenda e se repetem todo ano.${deFichas.length ? ' As que vieram das fichas antes são atualizadas.' : ''} Aniversários iguais já cadastrados à mão não são duplicados.`,
+    () => D.lote(S.eid, { apagar: deFichas, criar: novos }), 'Levar para a agenda');
 }
 
 /* ================= ações (delegação) ================= */
@@ -504,6 +607,19 @@ document.addEventListener('click', async ev => {
     case 'suspender': return confirmar('Suspender equipe?', 'A agenda fica só para leitura até reativar.', () => D.statusEquipe(ds.e, { status: 'suspensa' }), 'Suspender');
     case 'pushOn': b.disabled = true; try { await D.ativarPush(S.user.uid, vapidKey); toast('Notificações ativadas neste aparelho.'); } catch (x) { toast(x?.code === 'push/denied' ? 'O navegador bloqueou as notificações. Libere nas configurações do site.' : (x?.message || erroMsg(x))); } render(); return;
     case 'pushOff': try { await D.desativarPush(S.user.uid); toast('Notificações desativadas neste aparelho.'); } catch (x) { toast(erroMsg(x)); } render(); return;
+    case 'novoCasal': return formCasal();
+    case 'editCasal': return formCasal(S.casais.find(c => c.id === ds.id));
+    case 'delCasal': { const c = S.casais.find(x => x.id === ds.id); return confirmar('Excluir ficha?', `${esc(c?.casal || 'Casal')} sai do cadastro. Esta ação não pode ser desfeita.`, () => D.excluirCasal(S.eid, ds.id), 'Excluir'); }
+    case 'impCasais': return $('fCasais').click();
+    case 'modeloCasais': try { const bl = await modeloCasais(); const u = URL.createObjectURL(bl); const l = document.createElement('a'); l.href = u; l.download = 'modelo-casais.xlsx'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); } catch { toast('Não foi possível gerar a planilha.'); } return;
+    case 'anivCasais': return anivCasais();
+    case 'salvarPasta': { const id = pastaId($('cfPasta').value); if (!id) return toast('Não reconheci o link da pasta.'); return run(async () => { await D.salvarConfig({ pastaDrive: id }); S.cfg.pastaDrive = id; buscarPasta(); }, 'Pasta salva.'); }
+    case 'buscarPasta': return buscarPasta();
+    case 'usarTema': $('ctDrive').value = 'https://drive.google.com/file/d/' + ds.id + '/view'; $('ctDrive').scrollIntoView({ block: 'center' }); return lerSumTema();
+    case 'pubPasta': { const n = +ds.n, ult = S.cartas[0]; let mes = ''; if (ult?.mesInicio) { const [y, m] = ult.mesInicio.split('-').map(Number); const d = new Date(y, m - 1 + 2 * Math.max(1, n - (+ult.numero || n - 1)), 1); mes = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+      $('ckNum').value = n; $('ckDrive').value = 'https://drive.google.com/file/d/' + ds.id + '/view'; if (mes) $('ckMes').value = mes;
+      if (!$('ckMes').value) { $('ckMes').scrollIntoView({ block: 'center' }); return toast('Informe o primeiro mês da carta e toque em Publicar carta.'); }
+      return publicarCarta(); }
     case 'lerSumTema': return lerSumTema();
     case 'salvarTema': return salvarTema();
     case 'publicarCarta': return publicarCarta();

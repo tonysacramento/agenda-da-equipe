@@ -112,3 +112,36 @@ export async function planilhaModelo() {
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(M), 'Agenda');
   return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
+
+/* ---------- cadastro dos casais (planilha) ---------- */
+const CAMPOS_CASAL = [
+  ['telEle', /(tel|cel|fone|whats).*(dele|ele$|esposo|marido)/], ['telEla', /(tel|cel|fone|whats).*(dela|ela$|esposa)/],
+  ['nascEle', /(nasc|aniv).*(dele|ele$|esposo|marido)/], ['nascEla', /(nasc|aniv).*(dela|ela$|esposa)/], ['casamento', /casamento|bodas|matrim/],
+  ['casal', /^(nome do )?casal$|^nomes?$/], ['ele', /^ele$|esposo|marido|nome (dele|do esposo|do marido)/], ['ela', /^ela$|esposa|mulher|nome (dela|da esposa)/],
+  ['endereco', /endere|^rua|logradouro/], ['bairro', /bairro/], ['cidade', /cidade|munic/], ['cep', /^cep/],
+  ['tel', /^(tel|telefone|celular|fone|whatsapp)/], ['email', /e-?mail/], ['filhos', /filho/], ['obs', /^obs|observa/]
+];
+export async function lerCasais(file) {
+  await libXlsx(); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  const hi = rows.findIndex((r, i) => i < 10 && r.filter(c => CAMPOS_CASAL.some(([, re]) => re.test(norm(c)))).length >= 2);
+  if (hi < 0) throw new Error('cabecalho');
+  const idx = {}; rows[hi].forEach((c, i) => { const n = norm(c); const k = CAMPOS_CASAL.find(([key, re]) => idx[key] == null && re.test(n)); if (k) idx[k[0]] = i; });
+  const data = v => { const d = parseData(v, 2000); return d || ''; };
+  return rows.slice(hi + 1).filter(r => r.some(c => String(c).trim())).map(r => {
+    const g = k => idx[k] != null ? String(r[idx[k]] ?? '').trim() : '';
+    const ele = g('ele'), ela = g('ela');
+    const o = { casal: g('casal') || [ela, ele].filter(Boolean).join(' e '), ele, ela, endereco: g('endereco'), bairro: g('bairro'), cidade: g('cidade'), cep: g('cep'),
+      telEle: g('telEle') || g('tel'), telEla: g('telEla'), email: g('email'),
+      nascEle: idx.nascEle != null ? data(r[idx.nascEle]) : '', nascEla: idx.nascEla != null ? data(r[idx.nascEla]) : '', casamento: idx.casamento != null ? data(r[idx.casamento]) : '',
+      filhos: g('filhos'), obs: g('obs'), uid: '' };
+    return o;
+  }).filter(o => o.casal);
+}
+export async function modeloCasais() {
+  await libXlsx();
+  const M = [['Casal', 'Ele', 'Ela', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Telefone dele', 'Telefone dela', 'E-mail', 'Nascimento dele', 'Nascimento dela', 'Casamento', 'Filhos', 'Observações'],
+    ['Elaine e Tony', 'Tony', 'Elaine', 'Rua Exemplo, 100', 'Centro', 'Santo André', '09000-000', '(11) 90000-0001', '(11) 90000-0002', 'casal@exemplo.com', '21/06/1980', '30/09/1982', '28/02/2005', 'Ana (12), Pedro (9)', '']];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(M), 'Casais');
+  return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}

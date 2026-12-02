@@ -39,6 +39,11 @@ service cloud.firestore {
         allow update: if isSuper() || (isAdmin(e) && ativa(e));
         allow delete: if isSuper() || (isAdmin(e) && ativa(e)) || (signed() && me() == u);
       }
+      // cadastro dos casais: o administrador edita todos; cada casal pode editar a própria ficha
+      match /casais/{c} {
+        allow read: if isMember(e) || isSuper();
+        allow update: if signed() && ativa(e) && resource.data.uid == me() && request.resource.data.uid == me();
+      }
       match /{col}/{doc=**} {
         allow read: if isMember(e) || isSuper();
         allow write: if isSuper() || (isAdmin(e) && ativa(e));
@@ -46,6 +51,7 @@ service cloud.firestore {
     }
 
     // Conteúdo central: todo usuário logado lê; só a central publica.
+    match /config/{doc} { allow read: if signed(); allow write: if isSuper(); }
     match /temas/{ano} { allow read: if signed(); allow write: if isSuper(); }
     match /cartas/{id} { allow read: if signed(); allow write: if isSuper(); }
     // avisos da central para todas as equipes (as Cloud Functions enviam as notificações)

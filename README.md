@@ -46,6 +46,19 @@ Não há etapa de build: é só publicar os arquivos.
 5. **Virar controlador central** — entre no app uma vez, copie seu UID em *Authentication → Users* e crie no Firestore o documento `superadmins/{SEU_UID}` (qualquer campo, ex. `ok: true`). Recarregue: aparece a aba **Central**.
 6. A cada nova versão publicada, troque `V` em `sw.js` para os celulares baixarem a atualização.
 
+## PDFs no Google Drive (sem cartão de crédito)
+
+O Firebase Storage exige o plano Blaze; por isso os PDFs ficam no Google Drive.
+
+1. No Google Cloud do mesmo projeto do Firebase: **APIs e serviços → Ativar APIs → Google Drive API**.
+2. Em **Credenciais**, restrinja a chave de API ao site (`tonysacramento.github.io/*`) e às APIs Firebase + Drive. Se quiser uma chave só para o Drive, coloque em `driveApiKey` no `js/config.js`.
+3. A pasta padrão está em `APP.pastaDrive` (a Central pode trocar no painel). Compartilhe a pasta como **Qualquer pessoa com o link → Leitor**.
+4. Na Central → **Procurar PDFs novos**: arquivos com nome tipo `ENS-CM-575.pdf` viram “Publicar carta” com um toque (número e mês calculados); os outros podem virar tema do ano. Também dá para colar o link de um PDF direto nos formulários.
+
+## Casais da equipe
+
+Aba **Casais**: ficha com nomes, endereço (abre no Maps), telefones com WhatsApp, e-mail, aniversários, casamento e filhos. O administrador cadastra um a um ou importa a planilha (botão **Planilha modelo**), vincula cada ficha à conta do casal para que eles mesmos atualizem, e usa **Levar aniversários para a agenda** para criar os aniversários anuais. Só membros da equipe veem os dados (LGPD: avise os casais e peça consentimento).
+
 ## Notificações push e WhatsApp
 
 **WhatsApp (já funciona, sem configurar):** ao aprovar um pedido, a central ganha o botão **Avisar pelo WhatsApp** com a mensagem pronta para o telefone informado no pedido (também na lista *Aprovados recentemente*). O administrador convida os casais com **Convidar pelo WhatsApp**. Preencha `APP.whatsappCentral` em `js/config.js` para aparecer o botão **Falar com a central** na aba Administrar.
