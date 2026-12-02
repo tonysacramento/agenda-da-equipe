@@ -355,6 +355,7 @@ function vEquipe() {
   <div class="card"><h2>Corrigir o ano da agenda importada</h2><p>Se a agenda veio de um arquivo de outro ano, as datas ficam no dia certo do mês mas no dia da semana errado. Aqui o app recalcula: feriados fixos ficam, Páscoa, Carnaval, Corpus Christi, Dia das Mães e dos Pais são recalculados, e os demais eventos mantêm o mesmo dia da semana. Aniversários não mudam.</p>
     <div class="grid2"><div><label for="cjDe">Ano do arquivo original</label><input type="number" id="cjDe" value="2024"></div><div><label for="cjPara">Ano da agenda no app</label><input type="number" id="cjPara" value="${new Date().getFullYear() + 1}"></div></div>
     <div class="bar"><button class="btn alt" data-a="verAjusteAno">Ver os ajustes</button></div></div>
+  <div class="card"><h2>Limpar a agenda</h2><p>Apaga todos os eventos da equipe e do setor, de todos os anos, e mantém só os aniversários. Use antes de importar a agenda nova.</p><div class="bar"><button class="btn alt" data-a="limparAgenda">Apagar eventos e manter aniversários</button></div></div>
   <div class="card"><h2>Reuniões mensais</h2><p>Gere as datas pela regra da equipe.</p>
     <div class="grid2"><div><label for="gAno">Ano</label><input type="number" id="gAno" value="${new Date().getMonth() >= 10 ? new Date().getFullYear() + 1 : new Date().getFullYear()}"></div><div><label for="gHora">Hora</label><input type="time" id="gHora" value="20:00"></div>
     <div><label for="gSem">Semana do mês</label><select id="gSem"><option value="1">1ª</option><option value="2">2ª</option><option value="3" selected>3ª</option><option value="4">4ª</option><option value="-1">Última</option></select></div>
@@ -641,6 +642,8 @@ document.addEventListener('click', async ev => {
     case 'gerar': return gerar();
     case 'impTexto': try { S.pending = lerTexto($('tImp').value); S.pending.destino = 'equipe'; previa(); } catch { $('prev').innerHTML = '<p class="note">Não reconheci as linhas. Inclua a linha de títulos com a coluna Data.</p>'; } return;
     case 'verAjusteAno': return verAjusteAno();
+    case 'limparAgenda': { const ids = S.raw.filter(e => e.tipo !== 'Aniversário').map(e => e.id); if (!ids.length) return toast('Só há aniversários na agenda.');
+      return confirmar('Apagar eventos?', `${ids.length} evento(s) da equipe e do setor serão apagados. Os ${S.raw.length - ids.length} aniversários ficam. Esta ação não pode ser desfeita.`, async () => { await D.lote(S.eid, { apagar: ids, criar: [] }); toast(`${ids.length} evento(s) apagados. Ficaram só os aniversários.`); }, 'Apagar'); }
     case 'minhaEquipe': { const g = id => $(id).value.trim(); const dados = { nomeEquipe: g('meNome'), casal: g('meCasal'), setor: g('meSetor'), cidade: g('meCidade'), email: S.user.email || '', telefone: '' };
       if (!dados.nomeEquipe) return toast('Informe o nome da equipe.');
       return run(async () => { await D.solicitar(S.user.uid, dados); const eid = await D.aprovar({ ...dados, id: S.user.uid }, APP.diasDeTeste, codigo(6)); await D.statusEquipe(eid, { status: 'ativa', plano: 'central' }); }, 'Equipe criada. Vocês são os administradores.'); }
