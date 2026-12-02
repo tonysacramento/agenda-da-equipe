@@ -520,7 +520,7 @@ function listaCasais() {
     return `<div class="card" style="margin:0"><h2>${esc(c.casal)}</h2>${c.ele || c.ela ? `<p style="margin:0 0 8px">${esc([c.ele, c.ela].filter(Boolean).join(' e '))}</p>` : ''}
     ${end ? `<div class="o"><a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">${esc(end)}</a></div>` : ''}
     ${linhaTel(c.ele || 'Ele', c.telEle)}${linhaTel(c.ela || 'Ela', c.telEla)}
-    ${c.email ? `<div class="o"><a class="lnk" href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>` : ''}
+    ${c.email ? `<div class="o">${String(c.email).split(/\s*[\/;,]\s*/).filter(Boolean).map(e => `<a class="lnk" href="mailto:${esc(e)}">${esc(e)}</a>`).join(' · ')}</div>` : ''}
     <div class="m" style="margin-top:6px">${[c.nascEle && `${esc(c.ele || 'Ele')} ${dm(c.nascEle)}`, c.nascEla && `${esc(c.ela || 'Ela')} ${dm(c.nascEla)}`, c.casamento && `Casamento ${dm(c.casamento)}`].filter(Boolean).join(' · ')}</div>
     ${c.filhos ? `<div class="o">Filhos: ${esc(c.filhos)}</div>` : ''}${c.obs ? `<div class="o">${esc(c.obs)}</div>` : ''}
     ${podeEditarCasal(c) ? `<div class="acts"><button class="lnk" data-a="editCasal" data-id="${esc(c.id)}">Editar</button>${podeEditar() ? `<button class="lnk" data-a="delCasal" data-id="${esc(c.id)}">Excluir</button>` : ''}</div>` : ''}</div>`; }).join('') || (S.casais.length ? '<div class="empty">Nenhum casal encontrado.</div>' : '');
