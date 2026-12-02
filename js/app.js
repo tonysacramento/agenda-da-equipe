@@ -138,14 +138,16 @@ function cabecalho(r) {
   const box = $('next');
   const n = r === 'inicio' && proximo();
   if (!n) { box.hidden = true; return; }
-  box.hidden = false;
-  const ehReu = e => e.tipo === 'Reunião de equipe', fut = S.events.filter(e => e.data >= HOJE);
-  const reu = ehReu(n) ? null : fut.find(e => ehReu(e) && e.origem === 'equipe') || fut.find(ehReu);
-  const qd = x => x === 0 ? 'Hoje' : x === 1 ? 'Amanhã' : 'Faltam ' + x + ' dias';
-  const d = pd(n.data), dias = Math.round((d - pd(HOJE)) / 864e5);
-  const rot = ehReu(n) ? 'Próxima reunião' : n.tipo === 'Aniversário' ? 'Aniversário' : 'Próximo evento';
-  let extra = ''; if (reu) { const rd = pd(reu.data); extra = `<div class="meta" style="margin-top:8px"><b>Próxima reunião:</b> ${rd.getDate()}/${pad(rd.getMonth() + 1)} (${SEM[rd.getDay()]})${reu.hora ? ' às ' + esc(reu.hora.replace(':', 'h')) : ''} · ${esc(reu.titulo)} · ${qd(Math.round((rd - pd(HOJE)) / 864e5))}</div>`; }
-  box.innerHTML = `<div class="dt"><b>${d.getDate()}</b><span>${MES[d.getMonth()]} · ${SEM[d.getDay()]}</span></div><div class="info"><small>${rot} · ${qd(dias)}</small><h2>${esc(n.titulo)}</h2><div class="meta">${[n.hora && ('às ' + n.hora.replace(':', 'h')), n.local || (ehReu(n) && S.equipe?.local), n.resp && ('Responsável: ' + n.resp)].filter(Boolean).map(esc).join(' · ')}</div>${extra}</div>`;
+  box.hidden = false; const fut = S.events.filter(e => e.data >= HOJE);
+  const ehReu=e=>e.tipo==='Reunião de equipe',qd=x=>x===0?'Hoje':x===1?'Amanhã':`Faltam ${x} dias`,dd=e=>Math.round((pd(e.data)-pd(HOJE))/864e5);
+  const rot=e=>ehReu(e)?'Reunião':e.tipo==='Aniversário'?'Aniversário':'Evento';
+  const perto=fut.filter(e=>dd(e)<=7).slice(0,3),lista=perto.length>1?perto:[n];
+  const reu=lista.some(ehReu)?null:fut.find(e=>ehReu(e)&&e.origem==='equipe')||fut.find(ehReu);
+  const meta=e=>[e.hora&&('às '+e.hora.replace(':','h')),e.local||(ehReu(e)&&S.equipe?.local),e.resp&&('Responsável: '+e.resp)].filter(Boolean).map(esc).join(' · ');
+  const bloco=(e,grande)=>{const d=pd(e.data);return `<div class="dt"><b>${d.getDate()}</b><span>${MES[d.getMonth()]} · ${SEM[d.getDay()]}</span></div><div class="info"><small>${grande?(ehReu(e)?'Próxima reunião':e.tipo==='Aniversário'?'Aniversário':'Próximo evento'):rot(e)} · ${qd(dd(e))}</small><h2>${esc(e.titulo)}</h2><div class="meta">${meta(e)}</div></div>`};
+  let rod='';if(reu){const r=pd(reu.data);rod=`<div class="rodape"><b>Próxima reunião:</b> ${r.getDate()}/${String(r.getMonth()+1).padStart(2,'0')} (${SEM[r.getDay()]})${reu.hora?' às '+esc(reu.hora.replace(':','h')):''} · ${esc(reu.titulo)} · ${qd(dd(reu))}</div>`}
+  box.classList.toggle('split',lista.length>1);box.style.setProperty('--n',lista.length);
+  box.innerHTML=lista.length>1?lista.map(e=>`<div class="nx">${bloco(e,false)}</div>`).join('')+rod:bloco(n,true)+rod;
 }
 const proximo = () => S.events.find(e => e.data >= HOJE);
 
