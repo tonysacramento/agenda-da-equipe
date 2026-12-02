@@ -139,10 +139,15 @@ function cabecalho(r) {
   const n = r === 'inicio' && proximo();
   if (!n) { box.hidden = true; return; }
   box.hidden = false;
+  const ehReu = e => e.tipo === 'Reunião de equipe', fut = S.events.filter(e => e.data >= HOJE);
+  const reu = ehReu(n) ? null : fut.find(e => ehReu(e) && e.origem === 'equipe') || fut.find(ehReu);
+  const qd = x => x === 0 ? 'Hoje' : x === 1 ? 'Amanhã' : 'Faltam ' + x + ' dias';
   const d = pd(n.data), dias = Math.round((d - pd(HOJE)) / 864e5);
-  box.innerHTML = `<div class="dt"><b>${d.getDate()}</b><span>${MES[d.getMonth()]} · ${SEM[d.getDay()]}</span></div><div class="info"><small>${n.tipo === 'Reunião de equipe' ? 'Próxima reunião' : 'Próximo compromisso'} · ${dias === 0 ? 'Hoje' : dias === 1 ? 'Amanhã' : 'Faltam ' + dias + ' dias'}</small><h2>${esc(n.titulo)}</h2><div class="meta">${[n.hora && ('às ' + n.hora.replace(':', 'h')), n.local || (n.tipo === 'Reunião de equipe' && S.equipe?.local), n.resp && ('Responsável: ' + n.resp)].filter(Boolean).map(esc).join(' · ')}</div></div>`;
+  const rot = ehReu(n) ? 'Próxima reunião' : n.tipo === 'Aniversário' ? 'Aniversário' : 'Próximo evento';
+  let extra = ''; if (reu) { const rd = pd(reu.data); extra = `<div class="meta" style="margin-top:8px"><b>Próxima reunião:</b> ${rd.getDate()}/${pad(rd.getMonth() + 1)} (${SEM[rd.getDay()]})${reu.hora ? ' às ' + esc(reu.hora.replace(':', 'h')) : ''} · ${esc(reu.titulo)} · ${qd(Math.round((rd - pd(HOJE)) / 864e5))}</div>`; }
+  box.innerHTML = `<div class="dt"><b>${d.getDate()}</b><span>${MES[d.getMonth()]} · ${SEM[d.getDay()]}</span></div><div class="info"><small>${rot} · ${qd(dias)}</small><h2>${esc(n.titulo)}</h2><div class="meta">${[n.hora && ('às ' + n.hora.replace(':', 'h')), n.local || (ehReu(n) && S.equipe?.local), n.resp && ('Responsável: ' + n.resp)].filter(Boolean).map(esc).join(' · ')}</div>${extra}</div>`;
 }
-const proximo = () => S.events.find(e => e.data >= HOJE && e.tipo === 'Reunião de equipe' && e.origem === 'equipe') || S.events.find(e => e.data >= HOJE && !['Aniversário', 'Data comemorativa'].includes(e.tipo)) || S.events.find(e => e.data >= HOJE);
+const proximo = () => S.events.find(e => e.data >= HOJE);
 
 function aviso() {
   const a = $('aviso'), e = S.equipe; if (!e) { a.hidden = true; return; }
