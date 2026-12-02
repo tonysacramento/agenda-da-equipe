@@ -591,7 +591,7 @@ function dataNova(ev, de, para) {
   for (const [r, n] of mov) if (r.test(t)) return somaDias(P, n);
   if (/dia das maes/.test(t)) return nDomingo(para, 5, 2);
   if (/dia dos pais/.test(t)) return nDomingo(para, 8, 2);
-  if (/confraterniza|ano novo|tiradentes|trabalho|libertacao|abolicao|independencia|aparecida|finados|proclamacao|consciencia negra|natal\b|vespera de natal|reveillon/.test(t)) return null;
+  if (/confraterniza|ano novo|tiradentes|trabalho|libertacao|abolicao|independencia|aparecida|finados|proclamacao|consciencia negra|natal\b|vespera de natal|reveillon|caffarel|eleicao/.test(t)) return null;
   const orig = new Date(de, m - 1, d), alvo = new Date(para, m - 1, d); if (orig.getMonth() !== m - 1) return null;
   let s = (orig.getDay() - alvo.getDay() + 7) % 7; if (s > 3) s -= 7; return s ? somaDias(alvo, s) : null;
 }
