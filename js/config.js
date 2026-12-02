@@ -3,12 +3,12 @@
 // 2) Adicione um "App da Web" e copie os valores abaixo.
 // Enquanto apiKey estiver vazio, o app roda em MODO DEMONSTRAÇÃO (dados só neste navegador).
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyCIs75fc4G5XGnq7ATocGXwMFDmaTCr4s8",
+  authDomain: "agenda-da-equipe-ens.firebaseapp.com",
+  projectId: "agenda-da-equipe-ens",
+  storageBucket: "agenda-da-equipe-ens.firebasestorage.app",
+  messagingSenderId: "191663363597",
+  appId: "1:191663363597:web:1e667860f1eb7482aa6744"
 };
 
 // Notificações push: Firebase console → Configurações do projeto → Cloud Messaging →
@@ -17,7 +17,7 @@ export const vapidKey = "";
 
 // PDFs do tema e da Carta Mensal pelo Google Drive (sem cartão de crédito):
 // no Google Cloud do mesmo projeto, ative a "Google Drive API". Deixe vazio para usar a apiKey acima.
-export const driveApiKey = "";
+export const driveApiKey = "AIzaSyAFJ9e3uaALbm3S8BczfrtXJD4MSVSikoI"; // só Drive API, só tonysacramento.github.io
 
 export const APP = {
   nome: "Agenda da Equipe",
