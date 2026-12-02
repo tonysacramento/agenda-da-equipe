@@ -492,7 +492,8 @@ async function salvarTema() {
   if ($('ctDrive').value.trim() && !dv && !f) return toast('Não reconheci o link do Drive.');
   $('ctProg').textContent = f ? 'Enviando o PDF…' : 'Publicando…';
   try {
-    const pdf = f ? await D.enviarArquivo(`central/temas/${ano}-${Date.now()}.pdf`, f, 'application/pdf') : dv ? 'drive:' + dv : old.pdf || '';
+    const limpou = String(old.pdf || '').startsWith('drive:') && !$('ctDrive').value.trim();
+    const pdf = f ? await D.enviarArquivo(`central/temas/${ano}-${Date.now()}.pdf`, f, 'application/pdf') : dv ? 'drive:' + dv : limpou ? '' : old.pdf || '';
     await D.salvarTema(ano, { titulo: $('ctTit').value.trim(), audio: $('ctAud').value.trim(), oficial: $('ctOfi').value.trim(), desloc: Math.max(0, +$('ctDes').value || 0), capitulos: parseCaps($('ctCaps').value), pdf, atualizado: Date.now() });
     $('ctProg').textContent = ''; toast(`Tema ${ano} publicado para todas as equipes.`);
   } catch (x) { $('ctProg').textContent = erroMsg(x); }
