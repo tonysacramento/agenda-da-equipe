@@ -352,6 +352,9 @@ function vEquipe() {
   <div class="card"><h2>Importar a agenda do ano</h2><p>Envie a agenda em Word (.docx, uma tabela por mês + cardápio) ou uma planilha (.xlsx, .ods, .csv) com as colunas Data, Hora, Evento, Tipo, Local, Responsável.</p>
     <div class="bar"><input type="file" id="fImp" accept=".docx,.xlsx,.xls,.ods,.csv" aria-label="Arquivo da agenda"><button class="btn alt" data-a="modelo">Baixar planilha modelo</button></div>
     <details style="margin-top:8px"><summary>Ou cole as linhas da planilha</summary><p class="note">Copie as células da planilha (com a linha de títulos: Data, Hora, Evento, Tipo, Local, Responsável) e cole aqui.</p><textarea id="tImp" rows="6" aria-label="Linhas da agenda"></textarea><div class="bar"><button class="btn alt" data-a="impTexto">Ler linhas</button></div></details><div id="prev"></div></div>
+  <div class="card"><h2>Corrigir o ano da agenda importada</h2><p>Se a agenda veio de um arquivo de outro ano, as datas ficam no dia certo do mês mas no dia da semana errado. Aqui o app recalcula: feriados fixos ficam, Páscoa, Carnaval, Corpus Christi, Dia das Mães e dos Pais são recalculados, e os demais eventos mantêm o mesmo dia da semana. Aniversários não mudam.</p>
+    <div class="grid2"><div><label for="cjDe">Ano do arquivo original</label><input type="number" id="cjDe" value="2024"></div><div><label for="cjPara">Ano da agenda no app</label><input type="number" id="cjPara" value="${new Date().getFullYear() + 1}"></div></div>
+    <div class="bar"><button class="btn alt" data-a="verAjusteAno">Ver os ajustes</button></div></div>
   <div class="card"><h2>Reuniões mensais</h2><p>Gere as datas pela regra da equipe.</p>
     <div class="grid2"><div><label for="gAno">Ano</label><input type="number" id="gAno" value="${new Date().getMonth() >= 10 ? new Date().getFullYear() + 1 : new Date().getFullYear()}"></div><div><label for="gHora">Hora</label><input type="time" id="gHora" value="20:00"></div>
     <div><label for="gSem">Semana do mês</label><select id="gSem"><option value="1">1ª</option><option value="2">2ª</option><option value="3" selected>3ª</option><option value="4">4ª</option><option value="-1">Última</option></select></div>
@@ -578,6 +581,31 @@ function anivCasais() {
     () => D.lote(S.eid, { apagar: deFichas, criar: novos }), 'Levar para a agenda');
 }
 
+/* ================= corrigir ano ================= */
+function pascoa(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+const somaDias = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const nDomingo = (y, mes, n) => { const d = new Date(y, mes - 1, 1); return new Date(y, mes - 1, 1 + ((7 - d.getDay()) % 7) + 7 * (n - 1)); };
+function dataNova(ev, de, para) {
+  const t = norm(ev.titulo), [, m, d] = ev.data.split('-').map(Number), P = pascoa(para);
+  const mov = [[/carnaval/, -47], [/cinzas/, -46], [/ramos/, -7], [/paixao|sexta.feira santa/, -2], [/aleluia|sabado santo/, -1], [/pascoa/, 0], [/ascensao/, 39], [/pentecostes/, 49], [/corpus christi/, 60]];
+  for (const [r, n] of mov) if (r.test(t)) return somaDias(P, n);
+  if (/dia das maes/.test(t)) return nDomingo(para, 5, 2);
+  if (/dia dos pais/.test(t)) return nDomingo(para, 8, 2);
+  if (/confraterniza|ano novo|tiradentes|trabalho|libertacao|abolicao|independencia|aparecida|finados|proclamacao|consciencia negra|natal\b|vespera de natal|reveillon/.test(t)) return null;
+  const orig = new Date(de, m - 1, d), alvo = new Date(para, m - 1, d); if (orig.getMonth() !== m - 1) return null;
+  let s = (orig.getDay() - alvo.getDay() + 7) % 7; if (s > 3) s -= 7; return s ? somaDias(alvo, s) : null;
+}
+function verAjusteAno() {
+  const de = +$('cjDe').value, para = +$('cjPara').value; if (!(de > 1999 && para > 1999) || de === para) return toast('Informe os dois anos.');
+  const mud = [];
+  for (const e of S.raw) { if (e.tipo === 'Aniversário' || !e.data.startsWith(para + '-')) continue; const n = dataNova(e, de, para); if (!n) continue; const nd = ymd(n.getFullYear(), n.getMonth() + 1, n.getDate()); if (nd !== e.data) mud.push({ e, nd }); }
+  if (!mud.length) return toast('Nenhuma data precisa de ajuste.');
+  const f = x => { const d = pd(x); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${SEM[d.getDay()]}`; };
+  sheet(`<h2>Ajustar ${mud.length} evento(s) para ${para}</h2><p class="note">Confira antes de aplicar. Feriados de data fixa e aniversários não mudam.</p><div class="scroll"><table><thead><tr><th>Evento</th><th>Antes</th><th>Depois</th></tr></thead><tbody>${mud.map(x => `<tr><td>${esc(x.e.titulo)}</td><td style="white-space:nowrap">${f(x.e.data)}</td><td style="white-space:nowrap"><b>${f(x.nd)}</b></td></tr>`).join('')}</tbody></table></div>
+  <div class="bar"><button class="btn" id="ajOk">Aplicar ajustes</button><button class="btn alt" data-close>Cancelar</button></div>`);
+  $('ajOk').onclick = async () => { $('ajOk').disabled = true; try { for (const x of mud) { const { id, ...o } = x.e; await D.salvarEvento(S.eid, id, { ...o, data: x.nd, atualizado: Date.now() }); } fecharSheet(); toast(`${mud.length} data(s) ajustadas para ${para}.`); } catch (er) { toast(erroMsg(er)); $('ajOk').disabled = false; } };
+}
+
 /* ================= ações (delegação) ================= */
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-a],[data-close]'); if (!b) return;
@@ -611,6 +639,7 @@ document.addEventListener('click', async ev => {
     case 'gm': { const m = +ds.m; gSel.has(m) ? gSel.delete(m) : gSel.add(m); b.setAttribute('aria-pressed', gSel.has(m)); return; }
     case 'gerar': return gerar();
     case 'impTexto': try { S.pending = lerTexto($('tImp').value); S.pending.destino = 'equipe'; previa(); } catch { $('prev').innerHTML = '<p class="note">Não reconheci as linhas. Inclua a linha de títulos com a coluna Data.</p>'; } return;
+    case 'verAjusteAno': return verAjusteAno();
     case 'minhaEquipe': { const g = id => $(id).value.trim(); const dados = { nomeEquipe: g('meNome'), casal: g('meCasal'), setor: g('meSetor'), cidade: g('meCidade'), email: S.user.email || '', telefone: '' };
       if (!dados.nomeEquipe) return toast('Informe o nome da equipe.');
       return run(async () => { await D.solicitar(S.user.uid, dados); const eid = await D.aprovar({ ...dados, id: S.user.uid }, APP.diasDeTeste, codigo(6)); await D.statusEquipe(eid, { status: 'ativa', plano: 'central' }); }, 'Equipe criada. Vocês são os administradores.'); }
